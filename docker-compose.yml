@@ -67,6 +67,9 @@ services:
       - OUTPACE_PREBUFFER_BYTES=${OUTPACE_PREBUFFER_BYTES:-134217728}
       - OUTPACE_ENABLE_INBOUND=${OUTPACE_ENABLE_INBOUND:-1}
       - OUTPACE_ENABLE_SEEDING=${OUTPACE_ENABLE_SEEDING:-1}
+      # outpace 1.4.0: content ids that keep their last good catalog
+      # descriptor and can start while the catalog is unreachable.
+      - OUTPACE_DESCRIPTOR_FALLBACK_ENTRIES=${OUTPACE_DESCRIPTOR_FALLBACK_ENTRIES:-64}
       - PORT_WATCH_INTERVAL_S=${PORT_WATCH_INTERVAL_S:-10}
     ulimits:
       nofile:

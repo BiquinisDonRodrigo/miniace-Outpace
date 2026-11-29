@@ -3,11 +3,11 @@
 # + IPNS/IPFS playlist sync and HTTP playlist server, in a single container.
 #
 # outpace is a from-scratch Rust implementation of the public AceStream live
-# path (AGPL-3.0-or-later): https://github.com/jamezrin/outpace-stream
+# path (AGPL-3.0-or-later): https://github.com/outpace-stream/outpace-engine
 # The static binary and its licence are copied from the official multi-arch
-# image pinned below (1.0.0); the repository does not vendor engine blobs.
+# image pinned below (1.4.0); the repository does not vendor engine blobs.
 # See NOTICE and the legal section of README.md.
-FROM ghcr.io/jamezrin/outpace@sha256:4d8bbcdc38ca787afb2f7e5c8bdf8a5ce0d81996094bf72e674b751237cd3b48 AS outpace
+FROM ghcr.io/outpace-stream/outpace-engine@sha256:e3dcafba2138b8d2c57f7a9c8b22a6d23303414f32abd7ec9caea0ab53ddece5 AS outpace
 
 FROM python:3.10-slim
 

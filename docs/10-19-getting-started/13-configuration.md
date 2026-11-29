@@ -20,7 +20,7 @@ gitignored; `.env.example` is the tracked template.
 
 ## Outpace tuning
 
-The engine is [outpace](https://github.com/jamezrin/outpace-stream), a Rust
+The engine is [outpace](https://github.com/outpace-stream/outpace-engine), a Rust
 implementation of the public AceStream live path. All engine settings are
 environment variables read at process start; changing one recreates the
 engine process on the next `docker compose up -d`.
@@ -37,6 +37,7 @@ engine process on the next `docker compose up -d`.
 | `OUTPACE_PREBUFFER_BYTES` | `134217728` | Startup prebuffer byte ceiling per stream (128 MiB). Lower it on small boards running several streams. |
 | `OUTPACE_ENABLE_INBOUND` | `1` | `1` accepts inbound peers and seeds them; `0` makes a pure leecher. |
 | `OUTPACE_ENABLE_SEEDING` | `1` | `1` uploads pieces over outbound peer connections; `0` disables reciprocal upload. |
+| `OUTPACE_DESCRIPTOR_FALLBACK_ENTRIES` | `64` | Content ids that keep their last good catalog descriptor (0–512, `0` = off), so a stream resolved before can still start while the catalog is unreachable. Copies live under `data/acestream/outpace/descriptors/`, expire after 30 days and are excluded for VOD, HLS origins and private peer mode. |
 | `PORT_WATCH_INTERVAL_S` | `10` | Seconds between checks of the Gluetun-announced forwarded port. |
 
 Sizes are bytes. The cache budget is per active stream, not a global volume
