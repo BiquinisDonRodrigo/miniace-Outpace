@@ -17,7 +17,7 @@ IPTV client (TiviMate / VLC / Jellyfin)
 |---|---|---|
 | gluetun | `qmcgaw/gluetun` (official, digest-pinned) | WireGuard tunnel to ProtonVPN, NAT-PMP port forwarding, control server on `:8001`, publishes `6878` / `8080`, firewall |
 | acestream | `ghcr.io/biquinisdonrodrigo/miniace-outpace:latest` | outpace engine, port supervisor, IPNS→M3U sync, playlist HTTP server |
-| kubo | `ipfs/kubo:v0.43.0` (official) | Local IPFS node; gateway exposed on `0.0.0.0:48080` |
+| kubo | `ipfs/kubo:v0.43.2` (official) | Local IPFS node; gateway exposed on `0.0.0.0:48080` |
 
 ## Key design decisions
 

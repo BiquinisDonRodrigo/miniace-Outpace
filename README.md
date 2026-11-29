@@ -18,7 +18,7 @@ Three containers, one custom image:
 |-----------|-------|------|
 | gluetun   | `qmcgaw/gluetun` (official, digest-pinned) | VPN tunnel, NAT-PMP port forwarding, published ports |
 | acestream | `ghcr.io/biquinisdonrodrigo/miniace-outpace:latest` (built by CI) | outpace engine + port supervisor + IPNS→M3U sync + playlist HTTP server |
-| kubo      | `ipfs/kubo:v0.43.0` (official) | Local IPFS node resolving the `ipns://` playlists |
+| kubo      | `ipfs/kubo:v0.43.2` (official) | Local IPFS node resolving the `ipns://` playlists |
 
 ```
 IPTV client (TiviMate / VLC / Jellyfin)
@@ -404,7 +404,7 @@ deployment. These include:
 
 - [outpace](https://github.com/outpace-stream/outpace-engine) (AGPL-3.0-or-later).
 - [Gluetun](https://github.com/passteque/gluetun/blob/master/LICENSE) (MIT).
-- [Kubo](https://github.com/ipfs/kubo/blob/v0.43.0/LICENSE) (MIT /
+- [Kubo](https://github.com/ipfs/kubo/blob/v0.43.2/LICENSE) (MIT /
   Apache-2.0).
 - The operating-system packages, runtime, libraries and other dependencies
   included in the container images.
@@ -508,7 +508,7 @@ scripts, and the repository documentation — is released under the
 | miniace-Outpace original code | [AGPL-3.0-or-later](LICENSE) |
 | [outpace](https://github.com/outpace-stream/outpace-engine) engine | [AGPL-3.0-or-later](https://github.com/outpace-stream/outpace-engine/blob/v1.4.0/LICENSE); static binary from the official 1.4.0 image, digest-pinned |
 | [Gluetun](https://github.com/passteque/gluetun) | [MIT](https://github.com/passteque/gluetun/blob/master/LICENSE) |
-| [Kubo (IPFS)](https://github.com/ipfs/kubo) | [MIT / Apache-2.0](https://github.com/ipfs/kubo/blob/v0.43.0/LICENSE) |
+| [Kubo (IPFS)](https://github.com/ipfs/kubo) | [MIT / Apache-2.0](https://github.com/ipfs/kubo/blob/v0.43.2/LICENSE) |
 | `python:3.10-slim` base image and OS packages | Their respective licences |
 
 miniace-Outpace is an independent project and is not affiliated with, endorsed by,

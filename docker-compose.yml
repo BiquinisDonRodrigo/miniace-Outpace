@@ -91,7 +91,7 @@ services:
   # The only addition is a one-line /container-init.d script that moves the
   # HTTP gateway to 0.0.0.0:48080 so the acestream container can reach it.
   kubo:
-    image: ipfs/kubo:v0.43.0
+    image: ipfs/kubo:v0.43.2
     container_name: miniace-outpace-kubo
     environment:
       - IPFS_PROFILE=server
