@@ -7,7 +7,7 @@
 # The static binary and its licence are copied from the official multi-arch
 # image pinned below (1.4.0); the repository does not vendor engine blobs.
 # See NOTICE and the legal section of README.md.
-FROM ghcr.io/outpace-stream/outpace-engine@sha256:e3dcafba2138b8d2c57f7a9c8b22a6d23303414f32abd7ec9caea0ab53ddece5 AS outpace
+FROM ghcr.io/outpace-stream/outpace-engine:sha-ffe8d27cea30513031d2f57f36e690e66dd87ea0 AS outpace
 
 FROM python:3.10-slim
 
