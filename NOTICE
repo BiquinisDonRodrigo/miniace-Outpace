@@ -7,17 +7,17 @@ implementation of the public AceStream live path.
 
 - Project: <https://github.com/outpace-stream/outpace-engine>
 - Author: <https://github.com/jamezrin>
-- Version: 1.4.0 (2026-11-28)
+- Version: 1.5.1 (2026-12-02)
 - Licence: GNU Affero General Public License v3.0 or later
   (AGPL-3.0-or-later)
 - Corresponding source for this release:
-  <https://github.com/outpace-stream/outpace-engine/tree/v1.4.0>
+  <https://github.com/outpace-stream/outpace-engine/tree/v1.5.1>
 - Licence text included in the image at
   `/usr/share/doc/outpace/LICENSE`
 
 The binary is copied from the official multi-arch image
-`ghcr.io/outpace-stream/outpace-engine@sha256:e3dcafba2138b8d2c57f7a9c8b22a6d23303414f32abd7ec9caea0ab53ddece5`
-(1.4.0). It is not modified by miniace-Outpace.
+`ghcr.io/outpace-stream/outpace-engine@sha256:3f4fc60a8879f3901d6707113e2748c2ce0bb82a43a53b86fb229d94263b1361`
+(1.5.1). It is not modified by miniace-Outpace.
 
 If you redistribute a miniace-Outpace image that contains outpace, comply with the
 AGPL: keep the licence notice and provide access to the corresponding

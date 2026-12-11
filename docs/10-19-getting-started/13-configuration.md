@@ -38,6 +38,8 @@ engine process on the next `docker compose up -d`.
 | `OUTPACE_ENABLE_INBOUND` | `1` | `1` accepts inbound peers and seeds them; `0` makes a pure leecher. |
 | `OUTPACE_ENABLE_SEEDING` | `1` | `1` uploads pieces over outbound peer connections; `0` disables reciprocal upload. |
 | `OUTPACE_DESCRIPTOR_FALLBACK_ENTRIES` | `64` | Content ids that keep their last good catalog descriptor (0–512, `0` = off), so a stream resolved before can still start while the catalog is unreachable. Copies live under `data/acestream/outpace/descriptors/`, expire after 30 days and are excluded for VOD, HLS origins and private peer mode. |
+| `OUTPACE_ALLOWED_HOSTS` | — | Extra `Host` names the HTTP API answers (comma-separated: exact names, `*.suffix` subdomains, or `*` to disable the check). IPs, `localhost`, single-label Docker/DNS names and `.local`/`.lan`/`.internal`/`.home.arpa`/`.localdomain` pass by default. Set it for public DNS names or reverse proxies (outpace 1.5.0+). |
+| `OUTPACE_HOST_CHECK` | `default` | `default` trusts single-label and local-suffix names; `strict` leaves only IP literals, `localhost`, `*.localhost` and `OUTPACE_ALLOWED_HOSTS` entries. Any other value stops startup. |
 | `PORT_WATCH_INTERVAL_S` | `10` | Seconds between checks of the Gluetun-announced forwarded port. |
 
 Sizes are bytes. The cache budget is per active stream, not a global volume

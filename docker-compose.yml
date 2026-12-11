@@ -74,6 +74,10 @@ services:
       # outpace 1.4.0: content ids that keep their last good catalog
       # descriptor and can start while the catalog is unreachable.
       - OUTPACE_DESCRIPTOR_FALLBACK_ENTRIES=${OUTPACE_DESCRIPTOR_FALLBACK_ENTRIES:-64}
+      # Host header guard (outpace 1.5.0+). Empty keeps the built-in rules:
+      # IPs, localhost, single-label Docker/DNS names and .local/.lan pass.
+      - OUTPACE_ALLOWED_HOSTS=${OUTPACE_ALLOWED_HOSTS:-}
+      - OUTPACE_HOST_CHECK=${OUTPACE_HOST_CHECK:-default}
       - PORT_WATCH_INTERVAL_S=${PORT_WATCH_INTERVAL_S:-10}
     ulimits:
       nofile:

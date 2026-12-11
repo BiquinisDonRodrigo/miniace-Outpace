@@ -73,6 +73,32 @@ docker compose logs kubo
 docker compose restart acestream    # force a sync cycle
 ```
 
+## Engine API answers 403 Forbidden
+
+**Symptom:** `/streams` or a stream URL through the engine answers `403`
+with a message like `Host not allowed; add it to OUTPACE_ALLOWED_HOSTS`.
+
+**Cause:** outpace 1.5.0 introduced a DNS-rebinding guard on the `Host`
+header. Access by IP address, `localhost`, a Docker service name or a
+`.local`/`.lan`/`.internal` name needs no change. A public DNS name,
+including a Tailscale MagicDNS name (`*.ts.net`) or a reverse proxy that
+forwards the client's `Host`, is refused unless it is listed.
+
+**Fix:** add the name to `OUTPACE_ALLOWED_HOSTS` in `.env` and recreate the
+container:
+
+```dotenv
+OUTPACE_ALLOWED_HOSTS=media.example.com,*.ts.net
+```
+
+```sh
+docker compose up -d acestream
+```
+
+`OUTPACE_HOST_CHECK=strict` drops the implicit single-label and `.local`
+rules; keep IPs, `localhost` and the desired names in
+`OUTPACE_ALLOWED_HOSTS` in that mode.
+
 ## Stream does not play or the content id cannot be resolved
 
 **Symptoms:** the playlist loads and clients receive the rewritten URL, but

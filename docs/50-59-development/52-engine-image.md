@@ -7,7 +7,7 @@ a single container, and is built for `linux/amd64`, `linux/arm64` and
 
 ## Dockerfile
 
-- Stage `outpace`: `ghcr.io/outpace-stream/outpace-engine` pinned by the 1.4.0
+- Stage `outpace`: `ghcr.io/outpace-stream/outpace-engine` pinned by the 1.5.1
   multi-arch index digest. It provides the static `outpace` binary and its
   AGPL-3.0 licence.
 - Final base: `python:3.10-slim` (the playlist sync uses only the standard
@@ -24,6 +24,11 @@ a single container, and is built for `linux/amd64`, `linux/arm64` and
 The outpace binary is static (musl), so the same artifact runs on the glibc
 base image. The image is tagged
 `ghcr.io/biquinisdonrodrigo/miniace-outpace:latest`.
+
+Pin only an upstream **release** tag (`X.Y.Z`). Its index contains
+`linux/amd64`, `linux/arm64` and `linux/arm/v7`. The upstream `edge` and
+`sha-<commit>` tags are built for `linux/amd64` only; using one makes the
+ARM stages fail with `no match for platform in manifest`.
 
 ## entrypoint.sh
 

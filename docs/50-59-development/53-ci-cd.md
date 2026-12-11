@@ -46,7 +46,8 @@ architecture; an ARM host pulls the arm64/armv7 variant of the same tag.
    `X.Y.Z` and `X.Y`.
 3. Optionally pin the new version in `docker-compose.yml` and
    `.env.example` comments.
-4. When bumping the outpace digest in the Dockerfile, run the multi-arch
-   build and the validation checklist in
+4. When bumping the outpace digest in the Dockerfile, pin a release
+   (`X.Y.Z`) index digest; the upstream `edge`/`sha-<commit>` tags are
+   amd64-only. Run the multi-arch build and the validation checklist in
    [52 The engine image](52-engine-image.md#validation-checklist) before
    publishing.

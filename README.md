@@ -228,6 +228,10 @@ Details: [53 CI/CD](docs/50-59-development/53-ci-cd.md).
   `10.2.0.1:5351`): ProtonVPN gateways occasionally drop a renewal datagram;
   the pinned Gluetun build retries them instead of dropping the forwarded
   port.
+- **Engine API returns 403**: outpace 1.5+ guards the `Host` header. IPs,
+  `localhost`, Docker names and `.local`/`.lan` work; a public DNS or
+  Tailscale MagicDNS name needs `OUTPACE_ALLOWED_HOSTS`. See
+  [41 Common issues](docs/40-49-troubleshooting/41-common-issues.md#engine-api-answers-403-forbidden).
 - **Playlist 404 / empty**: first IPNS resolution can take minutes on a
   fresh Kubo repo. Check `docker compose logs kubo`; force a refresh with
   `docker compose restart acestream`.
@@ -393,7 +397,7 @@ wherever applicable, including those protected by
 
 By running or using a miniace-Outpace container that includes outpace, you
 acknowledge and accept the
-[GNU Affero General Public License v3.0](https://github.com/outpace-stream/outpace-engine/blob/v1.4.0/LICENSE)
+[GNU Affero General Public License v3.0](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/LICENSE)
 insofar as it applies to outpace, and you must comply with its source-offer
 obligations when you redistribute the image. miniace-Outpace does not include the
 official closed-source AceStream engine.
@@ -506,7 +510,7 @@ scripts, and the repository documentation — is released under the
 | Component | Licence / terms |
 |-----------|-----------------|
 | miniace-Outpace original code | [AGPL-3.0-or-later](LICENSE) |
-| [outpace](https://github.com/outpace-stream/outpace-engine) engine | [AGPL-3.0-or-later](https://github.com/outpace-stream/outpace-engine/blob/v1.4.0/LICENSE); static binary from the official 1.4.0 image, digest-pinned |
+| [outpace](https://github.com/outpace-stream/outpace-engine) engine | [AGPL-3.0-or-later](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/LICENSE); static binary from the official 1.5.1 image, digest-pinned |
 | [Gluetun](https://github.com/passteque/gluetun) | [MIT](https://github.com/passteque/gluetun/blob/master/LICENSE) |
 | [Kubo (IPFS)](https://github.com/ipfs/kubo) | [MIT / Apache-2.0](https://github.com/ipfs/kubo/blob/v0.43.2/LICENSE) |
 | `python:3.10-slim` base image and OS packages | Their respective licences |

@@ -6,9 +6,9 @@ AceStream live path.
 
   Project:  https://github.com/outpace-stream/outpace-engine
   Author:   https://github.com/jamezrin
-  Version:  1.4.0
+  Version:  1.5.1
   Licence:  AGPL-3.0-or-later
-  Source:   https://github.com/outpace-stream/outpace-engine/tree/v1.4.0
+  Source:   https://github.com/outpace-stream/outpace-engine/tree/v1.5.1
 
 The outpace binary is unmodified and is copied from the official multi-arch
 image pinned in the Dockerfile. The licence text is installed at

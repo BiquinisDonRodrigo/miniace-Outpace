@@ -5,9 +5,12 @@
 # outpace is a from-scratch Rust implementation of the public AceStream live
 # path (AGPL-3.0-or-later): https://github.com/outpace-stream/outpace-engine
 # The static binary and its licence are copied from the official multi-arch
-# image pinned below (1.4.0); the repository does not vendor engine blobs.
+# image pinned below (1.5.1); the repository does not vendor engine blobs.
 # See NOTICE and the legal section of README.md.
-FROM ghcr.io/outpace-stream/outpace-engine:sha-ffe8d27cea30513031d2f57f36e690e66dd87ea0 AS outpace
+#
+# Always pin a release tag by its multi-arch index digest. The upstream
+# edge/sha-<commit> tags are amd64-only and break the arm64 and armv7 builds.
+FROM ghcr.io/outpace-stream/outpace-engine@sha256:3f4fc60a8879f3901d6707113e2748c2ce0bb82a43a53b86fb229d94263b1361 AS outpace
 
 FROM python:3.10-slim
 
