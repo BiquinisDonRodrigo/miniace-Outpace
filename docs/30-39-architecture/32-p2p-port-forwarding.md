@@ -14,10 +14,13 @@ announced by ProtonVPN.** There is no fallback to a static port (e.g.
 `query_gluetun_port()` in `images/outpace/outpace.sh` tries, in order:
 
 1. Gluetun control API `GET /v1/portforward` (loopback `:8001` inside the
-   shared network namespace). A missing port (`"port":0`) or a failed
-   request counts as "not available".
-2. The status file `/tmp/gluetun/forwarded_port` (from the shared volume
-   `data/gluetun/`).
+   shared network namespace). When the control server answers, its answer
+   is authoritative: a missing port (`"port":0`) counts as "not
+   available" and the status file is ignored, so a stale file cannot
+   resurrect a port Gluetun no longer holds.
+2. Only when the control server cannot be reached (for example while
+   Gluetun restarts), the status file `/tmp/gluetun/forwarded_port` (from
+   the shared volume `data/gluetun/`) is consulted.
 
 The resolved value is cached in `$STATE_DIR/gluetun_p2p_port`
 (`/tmp/miniace-outpace/`), and the port the engine is currently bound to is kept
@@ -51,8 +54,10 @@ or daemonizing process is handled the same way.
 ProtonVPN rotates the port on reconnect. `port_watch_loop` polls every
 `PORT_WATCH_INTERVAL_S` (default 10 s); when the announced port differs
 from `active_p2p_port`, it stops the engine and the supervisor respawns it
-bound to the new port. In-flight streams are interrupted for a few
-seconds.
+bound to the new port. When Gluetun stops announcing a port entirely, the
+watcher also stops the engine; the supervisor then waits until a port is
+announced again, so the engine never keeps binding a port the VPN no
+longer forwards. In-flight streams are interrupted for a few seconds.
 
 ## NAT-PMP renewal hiccups
 

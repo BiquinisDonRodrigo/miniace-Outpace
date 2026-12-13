@@ -136,6 +136,8 @@ lives in `data/acestream/outpace/identity.seed`.
   Keep it out of the ProtonVPN WireGuard range (10.x.x.x).
 - **Advanced sync tuning.** `sync.py` also reads `RETRY_INTERVAL` (default
   60 s) and `FETCH_TIMEOUT` (default 120 s). Compose does not expose them;
-  add them to the `acestream` service `environment:` if you need to.
+  add them to the `acestream` service `environment:` if you need to. All
+  of these (plus `SYNC_INTERVAL`) must be positive integers; anything else
+  stops the sync with a clear error and the container restarts.
 - **`data/sources.json`** declares playlist sources; its format is documented
   in [21 Playlists](../20-29-operation/21-playlists.md).

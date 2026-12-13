@@ -15,7 +15,8 @@
 │       ├── outpace.sh            # port resolution + outpace supervisor
 │       └── sync.py               # playlist sync + HTTP server
 ├── kubo/
-│   └── 001-gateway-port.sh       # binds the Kubo gateway to 0.0.0.0:48080
+│   ├── 001-gateway-port.sh       # binds the Kubo gateway to 0.0.0.0:48080
+│   └── 002-api-loopback.sh       # binds the Kubo RPC API to 127.0.0.1:5001
 └── .github/
     └── workflows/docker.yml      # CI: build and publish the multi-arch image
 ```

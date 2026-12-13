@@ -36,6 +36,11 @@ A JSON array of objects; `nombre` / `origen` are accepted as aliases of
 - A source that fails to fetch keeps its previous file; the other sources
   still update, and the failed ones are retried (only them) every
   `RETRY_INTERVAL` (60 s) until the next full cycle.
+- Removing a source from the file deletes its generated `<name>.m3u` on
+  the next cycle (and drops it from `all.m3u`); when no usable source
+  remains, every generated playlist (including `all.m3u`) is removed.
+  A missing or unreadable file keeps the previous playlists until the
+  file reads again.
 
 ## Generated files
 

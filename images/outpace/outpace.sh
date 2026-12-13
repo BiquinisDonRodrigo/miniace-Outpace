@@ -93,25 +93,29 @@ is_valid_port() {
 
 # Echo the port ProtonVPN announced through Gluetun, or nothing.
 # Resolution order:
-#   1. Gluetun control API GET /v1/portforward ({"ports":[...],"port":N});
-#      port 0 or a failed request counts as "not available"
-#   2. The status file Gluetun rewrites on every port change
+#   1. Gluetun control API GET /v1/portforward ({"ports":[...],"port":N}).
+#      When the API answers it is authoritative: a missing port ("port":0)
+#      means "not available" and the status file is deliberately ignored,
+#      so a stale file cannot resurrect a port Gluetun no longer holds.
+#   2. Only when the API itself is unreachable (Gluetun restarting) the
+#      status file Gluetun rewrites on every port change is consulted.
 query_gluetun_port() {
-  local port fp
-  port=$(curl -fsS --max-time 3 "$GLUETUN_CONTROL_BASE/v1/portforward" 2>/dev/null \
-    | sed -nE 's/.*"port"[[:space:]]*:[[:space:]]*([0-9]{1,5}).*/\1/p' | head -n1)
-  if ! is_valid_port "$port"; then
-    port=""
-    if [[ -s "$GLUETUN_PORT_FILE" ]]; then
-      fp=$(<"$GLUETUN_PORT_FILE")
-      if is_valid_port "$fp"; then
-        port="$fp"
-      fi
+  local response port fp
+  if response=$(curl -fsS --max-time 3 "$GLUETUN_CONTROL_BASE/v1/portforward" 2>/dev/null); then
+    port=$(printf '%s' "$response" \
+      | sed -nE 's/.*"port"[[:space:]]*:[[:space:]]*([0-9]{1,5}).*/\1/p' | head -n1)
+    if is_valid_port "$port"; then
+      printf '%s\n' "$port" > "$GLUETUN_P2P_PORT_FILE" 2>/dev/null || true
+      printf '%s\n' "$port"
     fi
+    return 0
   fi
-  if is_valid_port "$port"; then
-    printf '%s\n' "$port" > "$GLUETUN_P2P_PORT_FILE" 2>/dev/null || true
-    printf '%s\n' "$port"
+  if [[ -s "$GLUETUN_PORT_FILE" ]]; then
+    fp=$(<"$GLUETUN_PORT_FILE")
+    if is_valid_port "$fp"; then
+      printf '%s\n' "$fp" > "$GLUETUN_P2P_PORT_FILE" 2>/dev/null || true
+      printf '%s\n' "$fp"
+    fi
   fi
 }
 
@@ -259,17 +263,22 @@ start_engine() {
 
 # Port-forward watcher: ProtonVPN rotates the forwarded port on reconnect.
 # When it changes, stop the engine so the supervisor respawns it bound to
-# the new port. Streams in flight are interrupted for a few seconds.
+# the new port. When Gluetun stops announcing a port altogether, stop the
+# engine too: it never keeps binding a port the VPN no longer forwards.
+# Streams in flight are interrupted for a few seconds.
 port_watch_loop() {
   while true; do
     sleep "$PORT_WATCH_INTERVAL_S"
     local gluetun_port active_port
     gluetun_port=$(query_gluetun_port)
-    [[ -z "$gluetun_port" ]] && continue
     active_port=""
     [[ -r "$ACTIVE_P2P_PORT_FILE" ]] && active_port=$(<"$ACTIVE_P2P_PORT_FILE")
     if [[ -n "$active_port" && "$gluetun_port" != "$active_port" ]] && outpace_alive; then
-      echo "engine: Gluetun forwarded port changed ($active_port -> $gluetun_port); restarting engine to rebind" >&2
+      if [[ -z "$gluetun_port" ]]; then
+        echo "engine: Gluetun stopped announcing a forwarded port; stopping the engine until a new port is announced" >&2
+      else
+        echo "engine: Gluetun forwarded port changed ($active_port -> $gluetun_port); restarting engine to rebind" >&2
+      fi
       stop_engine
       rm -f "$ACTIVE_P2P_PORT_FILE" 2>/dev/null || true
     fi

@@ -15,9 +15,9 @@ IPTV client (TiviMate / VLC / Jellyfin)
 
 | Service | Image | Responsibility |
 |---|---|---|
-| gluetun | `qmcgaw/gluetun` (official, digest-pinned) | WireGuard tunnel to ProtonVPN, NAT-PMP port forwarding, control server on `:8001`, publishes `6878` / `8080`, firewall |
+| gluetun | `qmcgaw/gluetun` (official, digest-pinned) | WireGuard tunnel to ProtonVPN, NAT-PMP port forwarding, control server bound to loopback (`127.0.0.1:8001`), publishes `6878` / `8080`, firewall |
 | acestream | `ghcr.io/biquinisdonrodrigo/miniace-outpace:latest` | outpace engine, port supervisor, IPNS→M3U sync, playlist HTTP server |
-| kubo | `ipfs/kubo:v0.43.2` (official) | Local IPFS node; gateway exposed on `0.0.0.0:48080` |
+| kubo | `ipfs/kubo:v0.43.2` (official) | Local IPFS node; gateway exposed on `0.0.0.0:48080`, RPC API bound to loopback |
 
 ## Key design decisions
 
@@ -30,9 +30,10 @@ IPTV client (TiviMate / VLC / Jellyfin)
 - **Only the engine is tunneled.** Kubo and the playlist server talk
   directly, so IPFS traffic does not go through ProtonVPN.
 - **Only the acestream image is custom.** Gluetun and Kubo run untouched
-  official images; the single exception is a one-line init script that
-  moves the Kubo gateway from localhost to `0.0.0.0:48080` so the
-  acestream container can reach it.
+  official images; the only additions are two one-line init scripts that
+  move the Kubo gateway from localhost to `0.0.0.0:48080` (so the
+  acestream container can reach it) and bind the Kubo RPC API to loopback
+  (so it stays unreachable from the Docker network).
 - **The image is multi-arch.** The same tag is published for `linux/amd64`,
   `linux/arm64` and `linux/arm/v7`; the engine binary comes from the official
   outpace image and is identical across architectures.

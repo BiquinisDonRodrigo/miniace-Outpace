@@ -4,6 +4,9 @@
 # WireGuard / VPN configuration files (contain private keys)
 *.conf
 
+# Local-only folder: private configs that must never be published
+nopublish/
+
 # Data directory: sources.json, generated playlists and runtime state
 data/*
 

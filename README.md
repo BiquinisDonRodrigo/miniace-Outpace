@@ -255,8 +255,11 @@ More: [41 Common issues](docs/40-49-troubleshooting/41-common-issues.md) ·
 ## Security notes
 
 - `.env` holds `WG_PRIVATE_KEY`: gitignored, never commit or share it.
-- The gluetun control server (`:8001`) is loopback-only inside the shared
-  network namespace and is not published to the host.
+- The gluetun control server is bound to `127.0.0.1:8001` inside the shared
+  network namespace: only the engine container can reach it and it is not
+  published to the host.
+- Kubo's RPC API (`:5001`) is bound to loopback; only its HTTP gateway
+  (`:48080`) is reachable from the Docker network.
 - Ports 6878/8080 are published on the host without authentication; restrict
   them with a host firewall if you do not want them LAN-wide.
 - Since outpace 1.4.0, `/streams` and the per-stream status responses list

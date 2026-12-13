@@ -22,9 +22,13 @@ sources.json is re-read on every cycle, so it can be edited live:
 
 A full cycle runs every SYNC_INTERVAL seconds; sources that fail are
 retried (only them) every RETRY_INTERVAL seconds until the next full
-cycle. all.m3u is always rebuilt from the latest <name>.m3u of every
-configured source, so a temporarily down source keeps its last known
-channels.
+cycle, and a sources.json change detected while failures are being
+retried (a source added, removed or renamed) triggers a full cycle
+immediately. all.m3u is always rebuilt from the latest <name>.m3u of
+every configured source, so a temporarily down source keeps its last
+known channels; sources removed from sources.json have their generated
+file deleted on the next cycle, and when no usable source remains every
+generated playlist (all.m3u included) is removed.
 """
 
 import io
@@ -40,12 +44,32 @@ import urllib.parse
 import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
+def _int_env(name, default):
+    """Read a positive-integer environment variable, failing clearly.
+
+    A missing or empty value falls back to the default. A non-integer or
+    non-positive value is fatal: the sync is the container's foreground
+    process, so exiting surfaces the misconfiguration in the logs instead
+    of silently busy-looping (interval 0) or never retrying.
+    """
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        raise SystemExit("sync: %s must be an integer, got %r" % (name, raw))
+    if value < 1:
+        raise SystemExit("sync: %s must be a positive integer, got %d" % (name, value))
+    return value
+
+
 SOURCES_FILE = os.environ.get("SOURCES_FILE", "/data/sources.json")
 PLAYLISTS_DIR = os.environ.get("PLAYLISTS_DIR", "/data/playlists")
-HTTP_PORT = int(os.environ.get("HTTP_PORT", "8080"))
-SYNC_INTERVAL = int(os.environ.get("SYNC_INTERVAL", "3600"))
-RETRY_INTERVAL = int(os.environ.get("RETRY_INTERVAL", "60"))
-FETCH_TIMEOUT = int(os.environ.get("FETCH_TIMEOUT", "120"))
+HTTP_PORT = _int_env("HTTP_PORT", 8080)
+SYNC_INTERVAL = _int_env("SYNC_INTERVAL", 3600)
+RETRY_INTERVAL = _int_env("RETRY_INTERVAL", 60)
+FETCH_TIMEOUT = _int_env("FETCH_TIMEOUT", 120)
 HOST_TOKEN = "__HOST__"
 PUBLIC_PORT = (os.environ.get("PUBLIC_PORT") or "6878").strip()
 
@@ -109,7 +133,10 @@ def extract_ace_selector(entry):
         match = INFOHASH_RE.search(entry[len("acestream://"):])
         return ("id", match.group(0).lower()) if match else None
     if lower.startswith(("http://", "https://")):
-        query = urllib.parse.parse_qs(urllib.parse.urlparse(entry).query)
+        try:
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(entry).query)
+        except ValueError:  # malformed URL (e.g. a broken IPv6 literal)
+            return None  # leave the entry untouched
         for key in ("id", "infohash", "content_id"):
             values = query.get(key)
             if values:
@@ -166,11 +193,15 @@ def _gateway_path(origin):
     the local Kubo node — when the original gateway is down. Returns None
     for URLs that carry no gateway path.
     """
-    parts = urllib.parse.urlsplit(origin)
-    path = urllib.parse.unquote(parts.path or "")
+    try:
+        parts = urllib.parse.urlsplit(origin)
+        path = urllib.parse.unquote(parts.path or "")
+        hostname = (parts.hostname or "").lower()
+    except ValueError:  # malformed URL: no gateway path can be derived
+        return None
     if GATEWAY_PATH_RE.match(path):
         return urllib.parse.quote(path, safe="/")
-    match = GATEWAY_SUBDOMAIN_RE.match((parts.hostname or "").lower())
+    match = GATEWAY_SUBDOMAIN_RE.match(hostname)
     if not match:
         return None
     root, scheme = match.groups()
@@ -242,6 +273,32 @@ def write_playlist(filename, text):
         raise
 
 
+def remove_unconfigured(names):
+    """Delete generated playlist files whose source is no longer configured.
+
+    Removing a source from sources.json must also remove its <name>.m3u;
+    otherwise the HTTP server keeps serving stale channels indefinitely.
+    When no source remains at all, all.m3u goes away too. Orphaned
+    temporary files left by an interrupted write are removed as well.
+    """
+    names = tuple(names)
+    keep = {"%s.m3u" % name for name in names}
+    if names:
+        keep.add("all.m3u")
+    try:
+        entries = os.listdir(PLAYLISTS_DIR)
+    except OSError:
+        return
+    for filename in entries:
+        if not filename.endswith(".m3u") or filename in keep:
+            continue
+        try:
+            os.unlink(os.path.join(PLAYLISTS_DIR, filename))
+            log.info("removed unconfigured playlist %s", filename)
+        except OSError as exc:
+            log.warning("could not remove unconfigured playlist %s: %s", filename, exc)
+
+
 def load_sources():
     """Read and validate sources.json.
 
@@ -249,8 +306,11 @@ def load_sources():
     null byte (path traversal), names starting with "." (hidden files) and
     "all" (reserved for the merged playlist), plus duplicated names (the
     first one wins). Raises OSError/ValueError — so the sync loop retries
-    soon — when the file is missing, unreadable, invalid JSON or yields no
-    usable source at all.
+    soon — when the file is missing, unreadable or invalid JSON; the
+    previous playlists are kept in that case. A file that reads fine but
+    yields no usable source returns an empty list, which makes the cycle
+    remove every generated playlist: an empty-but-valid file is operator
+    intent, not a transient read error.
     """
     with open(SOURCES_FILE, encoding="utf-8") as handle:
         sources = json.load(handle)
@@ -274,8 +334,6 @@ def load_sources():
             continue
         seen.add(name)
         normalized.append((name, origin))
-    if not normalized:
-        raise ValueError("%s contains no usable source" % SOURCES_FILE)
     return normalized
 
 
@@ -341,6 +399,7 @@ def sync_once(names=None):
     set of source names that could not be refreshed.
     """
     all_sources = load_sources()
+    remove_unconfigured(name for name, _origin in all_sources)
     sources = all_sources
     if names is not None:
         wanted = set(names)
@@ -384,6 +443,14 @@ def _log_not_refreshed(failed):
     )
 
 
+def _configured_names():
+    """Set of configured source names, or None when sources.json is unreadable."""
+    try:
+        return {name for name, _origin in load_sources()}
+    except (OSError, ValueError):
+        return None
+
+
 def sync_loop():
     # A full cycle runs every SYNC_INTERVAL. Sources that fail are retried
     # — only them — every RETRY_INTERVAL until the next full cycle, so a
@@ -391,27 +458,40 @@ def sync_loop():
     # resolving IPNS for the first time, a dead public gateway) recovers in
     # minutes without re-hammering sources that are already healthy. A
     # cycle that cannot run at all retries the whole cycle after
-    # RETRY_INTERVAL.
+    # RETRY_INTERVAL. When sources.json changes while failures are being
+    # retried (a source added, removed or renamed), the retry loop breaks
+    # out so a full cycle runs right away instead of leaving a newly added
+    # source unsynced until the next SYNC_INTERVAL.
     while not stop_event.is_set():
         next_full = time.monotonic() + SYNC_INTERVAL
+        names = _configured_names()
         failed = _sync_cycle()
         if failed is None:
-            stop_event.wait(RETRY_INTERVAL)
+            if stop_event.wait(RETRY_INTERVAL):
+                break
             continue
         if failed:
             _log_not_refreshed(failed)
+        sources_changed = False
         while failed and not stop_event.is_set():
             delay = min(RETRY_INTERVAL, next_full - time.monotonic())
             if delay <= 0:
                 break
             if stop_event.wait(delay):
                 break
+            current = _configured_names()
+            if current is not None and current != names:
+                sources_changed = True
+                break
             failed = _sync_cycle(names=sorted(failed))
             if failed is None or not failed:
                 break
             _log_not_refreshed(failed)
+        if sources_changed:
+            continue
         if failed is None:
-            stop_event.wait(RETRY_INTERVAL)
+            if stop_event.wait(RETRY_INTERVAL):
+                break
         elif not stop_event.is_set():
             stop_event.wait(max(next_full - time.monotonic(), 0.0))
 
@@ -434,8 +514,27 @@ class PlaylistHandler(SimpleHTTPRequestHandler):
 
     @staticmethod
     def _request_host(host_header):
-        """Host used by the client, without port (IPv4/hostname only)."""
-        return host_header.split(":", 1)[0].strip()
+        """Host used by the client, without port.
+
+        Bracketed IPv6 literals keep their brackets so the rewritten URL
+        stays valid (http://[2001:db8::1]:6878/...); IPv4 hosts and names
+        are returned bare. Names are lowercased because Host names are
+        case-insensitive.
+        """
+        host_header = (host_header or "").strip()
+        if not host_header:
+            return ""
+        try:
+            host = urllib.parse.urlsplit("//%s" % host_header).hostname
+        except ValueError:
+            host = None
+        if host is None:
+            # Unparseable Host header: fall back to the text before the
+            # first colon (the IPv4/hostname form).
+            return host_header.split(":", 1)[0].strip()
+        if ":" in host:
+            host = "[%s]" % host
+        return host
 
     def send_head(self):
         """Serve .m3u playlists with HOST_TOKEN replaced by the request host."""
