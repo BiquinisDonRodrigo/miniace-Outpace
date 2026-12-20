@@ -18,12 +18,15 @@ ENV OUTPACE_BIND=0.0.0.0:6878 \
     GLUETUN_CONTROL_BASE=http://127.0.0.1:8001 \
     GLUETUN_PORT_FILE=/tmp/gluetun/forwarded_port \
     GLUETUN_PORT_FORWARDING_FILE=/tmp/gluetun/port_forwarding \
+    GLUETUN_STATIC_PORT_FILE=/tmp/gluetun/static_port \
     PORT_WATCH_INTERVAL_S=10
 
 # bash and curl run the supervisor and talk to the Gluetun control API;
-# iproute2 provides ss for diagnostics; ca-certificates covers HTTPS fetches.
+# iproute2 provides ss for diagnostics; bmon and net-tools provide bandwidth
+# and interface diagnostics; ca-certificates covers HTTPS fetches.
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends bash ca-certificates curl iproute2 && \
+    apt-get install -y --no-install-recommends \
+        bash ca-certificates curl iproute2 bmon net-tools && \
     rm -rf /var/lib/apt/lists/*
 
 COPY --from=outpace /usr/local/bin/outpace /opt/miniace-outpace/outpace

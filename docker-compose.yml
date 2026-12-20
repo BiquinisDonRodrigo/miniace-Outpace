@@ -11,11 +11,12 @@ services:
   # deliberately when upgrading.
   #
   # Provider credentials and provider-specific options live in gluetun.env
-  # (gitignored, see gluetun.env.example). The small wrapper entrypoint only
-  # publishes VPN_PORT_FORWARDING=on|off to the shared volume before handing
-  # control to the official /gluetun-entrypoint; no credential is exposed to
-  # the engine container. The control server is bound to 127.0.0.1:8001 so only
-  # containers sharing this network namespace (the engine) can reach it.
+  # (gitignored, see gluetun.env.example). The small wrapper entrypoint
+  # publishes VPN_PORT_FORWARDING=on|off|static (plus the fixed port in static
+  # mode) to the shared volume before handing control to the official
+  # /gluetun-entrypoint; no credential is exposed to the engine container. The
+  # control server is bound to 127.0.0.1:8001 so only containers sharing this
+  # network namespace (the engine) can reach it.
   gluetun:
     image: qmcgaw/gluetun@sha256:6d21823e204e99adbb0aa811105504514d16150cc5299f443f191c28792fcf4b
     container_name: miniace-outpace-gluetun

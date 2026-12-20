@@ -55,12 +55,14 @@ IPTV client / external playlist manager
 
 - Any VPN provider supported by Gluetun is configured through a separate
   `gluetun.env`; credentials never reach the engine container.
-- Works with providers that support port forwarding and with providers that do
-  not:
-  - port forwarding enabled → outpace binds only the port announced by
-    Gluetun and rebinds automatically when it rotates;
-  - port forwarding disabled → outpace runs outbound-only with inbound serving
-    disabled and does not wait for a port that will never arrive.
+- Works with every provider port-forwarding model:
+  - Gluetun-native port forwarding (`VPN_PORT_FORWARDING=on`) → outpace binds
+    the port announced by Gluetun and rebinds automatically when it rotates;
+  - fixed/manually assigned port (`VPN_PORT_FORWARDING=static`, for example
+    AirVPN) → the wrapper allows the port on the tunnel firewall and outpace
+    binds it after the VPN is running;
+  - no port forwarding (`VPN_PORT_FORWARDING=off`) → outpace runs
+    outbound-only with inbound serving disabled and does not wait for a port.
 - Every operational outpace 1.5.1 environment setting is exposed in
   [.env.example](.env.example), grouped and documented.
 - No Python runtime, no Kubo, no IPFS/IPNS, no bundled playlist sync or HTTP
@@ -75,9 +77,13 @@ IPTV client / external playlist manager
   `NET_ADMIN` (granted in `docker-compose.yml`).
 - A VPN provider supported by
   [Gluetun](https://github.com/qdm12/gluetun-wiki/tree/main/setup/providers).
-  Configure it exactly as the provider wiki page describes.
-- Port forwarding is optional. If your provider does not offer it, leave
-  `VPN_PORT_FORWARDING=off`; the engine still works over outbound connections.
+  Configure it exactly as the provider wiki page describes. Ready-to-use
+  ProtonVPN and AirVPN recipes are in
+  [14 Gluetun configuration](docs/10-19-getting-started/14-gluetun-configuration.md).
+- Port forwarding is optional. Use `VPN_PORT_FORWARDING=on` for Gluetun-native
+  providers, `VPN_PORT_FORWARDING=static` plus `VPN_PORT_FORWARDING_STATIC_PORT`
+  for a fixed provider-assigned port, or `off` if your provider does not offer
+  it; the engine still works over outbound connections.
 - One free TCP host port for the engine HTTP API (default 6878).
 - Outbound internet access; LAN or Tailscale clients able to reach the
   published engine port.
@@ -103,9 +109,10 @@ docker compose ps
 docker compose logs -f gluetun acestream
 ```
 
-Gluetun establishes the VPN first. In port-forwarding mode the engine waits
-for the announced port; in no-port mode it starts as soon as the VPN is ready
-with inbound serving disabled.
+Gluetun establishes the VPN first. In `on` mode the engine waits for the
+announced port; in `static` mode it waits for the VPN and the fixed port; in
+`off` mode it starts as soon as the VPN is ready with inbound serving
+disabled.
 
 ## Configuration
 
@@ -133,38 +140,44 @@ Configure Gluetun only through `gluetun.env`. Starting points:
 
 - [Gluetun provider setup](https://github.com/qdm12/gluetun-wiki/tree/main/setup/providers)
 - [Gluetun port-forwarding options](https://github.com/qdm12/gluetun-wiki/blob/main/setup/options/port-forwarding.md)
+- [ProtonVPN and AirVPN recipes](docs/10-19-getting-started/14-gluetun-configuration.md)
 
 The Compose service loads `gluetun.env` into the Gluetun container. A tiny
-wrapper entrypoint publishes only the value of `VPN_PORT_FORWARDING` (`on` or
-`off`) to the shared volume and then executes the official
-`/gluetun-entrypoint`. The engine container mounts that volume read-only; no
-VPN credential is passed to it.
+wrapper entrypoint publishes the port-forwarding mode
+(`VPN_PORT_FORWARDING=on|off|static`) and, in `static` mode, the fixed port to
+the shared volume, then executes the official `/gluetun-entrypoint`. In
+`static` mode the wrapper also starts Gluetun with native port forwarding
+disabled and adds the fixed port to `FIREWALL_VPN_INPUT_PORTS`. The engine
+container mounts that volume read-only; no VPN credential is passed to it.
 
 Do not copy the control server, firewall or network settings into
-`gluetun.env`: `docker-compose.yml` owns them.
+`gluetun.env`: `docker-compose.yml` owns them (the static port firewall entry
+is managed automatically by the wrapper).
 
 ## Port forwarding modes
 
-| | `VPN_PORT_FORWARDING=on` | `VPN_PORT_FORWARDING=off` |
-|---|---|---|
-| VPN tunnel and kill switch | yes | yes |
-| HTTP API | yes | yes |
-| Outbound P2P connections | yes | yes |
-| Inbound P2P connections | yes, the announced port | no, forced off |
-| Outbound reciprocal upload | `OUTPACE_ENABLE_SEEDING` | `OUTPACE_ENABLE_SEEDING` |
-| Waits for a forwarded port | yes | no |
-| Tracks port rotation | yes | no |
+| | `VPN_PORT_FORWARDING=on` | `VPN_PORT_FORWARDING=static` | `VPN_PORT_FORWARDING=off` |
+|---|---|---|---|
+| Typical providers | ProtonVPN, PIA, PrivateVPN, Perfect Privacy | AirVPN and other fixed-port providers | providers without port forwarding |
+| VPN tunnel and kill switch | yes | yes | yes |
+| HTTP API | yes | yes | yes |
+| Outbound P2P connections | yes | yes | yes |
+| Inbound P2P connections | yes, the port announced by Gluetun | yes, the fixed `VPN_PORT_FORWARDING_STATIC_PORT` | no, forced off |
+| Outbound reciprocal upload | `OUTPACE_ENABLE_SEEDING` | `OUTPACE_ENABLE_SEEDING` | `OUTPACE_ENABLE_SEEDING` |
+| Waits for a port | yes, announced by Gluetun | yes, after VPN running | no |
+| Tracks port rotation/change | yes | watches the static port file | no |
 
-When port forwarding is on, `OUTPACE_ENABLE_INBOUND` is passed as configured
-(default 1) and the supervisor sets `OUTPACE_PEER_LISTEN=0.0.0.0:<port>`. When
-it is off, the supervisor forces `OUTPACE_ENABLE_INBOUND=0` and
+In modes `on` and `static`, `OUTPACE_ENABLE_INBOUND` is passed as configured
+(default 1) and the supervisor sets `OUTPACE_PEER_LISTEN=0.0.0.0:<port>`. In
+`off` mode, the supervisor forces `OUTPACE_ENABLE_INBOUND=0` and
 `OUTPACE_ENABLE_PORT_MAPPING=0`, so the engine never exposes an unforwarded
 listener. `OUTPACE_ENABLE_PORT_MAPPING` is always 0 in this stack because
 Gluetun owns NAT-PMP/UPnP.
 
-A temporary loss of the forwarded port stops the engine and waits for a port;
-it does not switch to no-port mode. Changing `VPN_PORT_FORWARDING` in
-`gluetun.env` requires recreating both services (`docker compose up -d`).
+A temporary loss of the port stops the engine and waits for a valid port; it
+does not switch to no-port mode. Changing `VPN_PORT_FORWARDING` (or the static
+port) in `gluetun.env` requires recreating both services
+(`docker compose up -d`).
 
 Details: [32 P2P port forwarding](docs/30-39-architecture/32-p2p-port-forwarding.md).
 
@@ -198,7 +211,7 @@ docker compose exec acestream curl -fsS http://127.0.0.1:6878/healthz
 
 ```text
 data/
-├── gluetun/        # forwarded_port, port_forwarding, ip (runtime)
+├── gluetun/        # forwarded_port, static_port, port_forwarding, ip (runtime)
 └── acestream/
     └── outpace/
         ├── identity.seed   # outpace node identity
@@ -219,9 +232,10 @@ docker compose up -d
 ```
 
 The engine identity, descriptor cache and optional disk cache persist in
-`data/acestream/`. When port forwarding is enabled, Gluetun may rotate the port
+`data/acestream/`. With `VPN_PORT_FORWARDING=on`, Gluetun may rotate the port
 on reconnect; the watcher detects it within `PORT_WATCH_INTERVAL_S` and
-restarts the engine so it rebinds. Maintenance guide:
+restarts the engine so it rebinds. In `static` mode the port is fixed and only
+changes if you edit `gluetun.env` and recreate the stack. Maintenance guide:
 [23 Maintenance](docs/20-29-operation/23-maintenance.md).
 
 ## Build & CI
@@ -245,11 +259,18 @@ Details: [53 CI/CD](docs/50-59-development/53-ci-cd.md).
 ## Troubleshooting
 
 - **Engine waits for a forwarded port** (`engine: no Gluetun forwarded port
-  available yet; waiting`): port forwarding is enabled but Gluetun has not
-  announced a port. Check your provider plan, `VPN_PORT_FORWARDING=on`, the
-  provider-specific port-forwarding options and `docker compose logs gluetun`.
-  If your provider does not support port forwarding, set
-  `VPN_PORT_FORWARDING=off` in `gluetun.env` and recreate the stack.
+  available yet; waiting`): mode `on` is set but Gluetun has not announced a
+  port. Check your provider plan, the provider-specific port-forwarding
+  options (for ProtonVPN, NAT-PMP enabled in the WireGuard config,
+  `VPN_PORT_FORWARDING_PROVIDER=protonvpn` and optionally
+  `PORT_FORWARD_ONLY=on`) and `docker compose logs gluetun`. Providers with a
+  fixed manual port use `VPN_PORT_FORWARDING=static` +
+  `VPN_PORT_FORWARDING_STATIC_PORT`; providers without port forwarding use
+  `VPN_PORT_FORWARDING=off`. Recreate the stack after changing `gluetun.env`.
+- **Engine waits for a static port** (`engine: no static forwarded port
+  available yet; waiting`): mode `static` is set but
+  `VPN_PORT_FORWARDING_STATIC_PORT` is missing/invalid or Gluetun has not
+  started. Check `docker compose logs gluetun` for `gluetun wrapper` errors.
 - **Engine waits for the Gluetun VPN**: Gluetun has not reported
   `{"status":"running"}` on its control API. Check `docker compose logs gluetun`.
 - **Engine API returns 403**: outpace guards the `Host` header. IPs,

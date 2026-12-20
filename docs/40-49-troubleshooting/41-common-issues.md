@@ -1,22 +1,33 @@
 # 41 Common issues
 
-## Engine waits for a forwarded port
+## Engine waits for a forwarded port (`on` mode)
 
 **Symptom:** `engine: no Gluetun forwarded port available yet; waiting` in
 `docker compose logs acestream`, and the engine never starts.
 
 **Cause:** `VPN_PORT_FORWARDING=on` is set in `gluetun.env` but Gluetun has not
-obtained a port. Typical reasons: the provider or plan does not include port
-forwarding, provider-specific port-forwarding options are missing (for
-ProtonVPN, `VPN_PORT_FORWARDING_PROVIDER=protonvpn` and optionally
-`PORT_FORWARD_ONLY=on`), or the selected server does not support it.
+obtained a port. Typical reasons: the provider or plan does not include native
+port forwarding, provider-specific port-forwarding options are missing (for
+ProtonVPN, `VPN_PORT_FORWARDING_PROVIDER=protonvpn`, optionally
+`PORT_FORWARD_ONLY=on`, and NAT-PMP enabled in the WireGuard configuration),
+or the selected server does not support it. Some providers (AirVPN, for
+example) do not use Gluetun's native port forwarding; use `static` mode for
+their fixed port instead of `on`.
 
 **Fix:** check the
 [Gluetun port-forwarding wiki](https://github.com/qdm12/gluetun-wiki/blob/main/setup/options/port-forwarding.md)
-for your provider, inspect Gluetun's logs, or switch to no-port mode:
+and the ProtonVPN recipe in
+[14 Gluetun configuration](../10-19-getting-started/14-gluetun-configuration.md),
+inspect Gluetun's logs, or switch to the appropriate mode:
 
 ```dotenv
-VPN_PORT_FORWARDING=off
+# Native automatic port forwarding:
+VPN_PORT_FORWARDING=on
+# ...or a fixed provider-assigned port:
+# VPN_PORT_FORWARDING=static
+# VPN_PORT_FORWARDING_STATIC_PORT=<reserved-port>
+# ...or no inbound port:
+# VPN_PORT_FORWARDING=off
 ```
 
 Then recreate both services:
@@ -36,14 +47,51 @@ docker compose exec acestream curl -s http://127.0.0.1:8001/v1/portforward
 docker compose exec acestream cat /tmp/gluetun/port_forwarding
 ```
 
+## Engine waits for a static forwarded port (`static` mode)
+
+**Symptom:** `engine: no static forwarded port available yet; waiting` in
+`docker compose logs acestream`.
+
+**Cause:** `VPN_PORT_FORWARDING=static` is set but the wrapper did not publish
+a valid `/tmp/gluetun/static_port`, or Gluetun itself failed to start because
+`VPN_PORT_FORWARDING_STATIC_PORT` is missing/invalid (`gluetun wrapper: ERROR:
+VPN_PORT_FORWARDING_STATIC_PORT must be a decimal port 1-65535`).
+
+**Fix:** set `VPN_PORT_FORWARDING_STATIC_PORT` in `gluetun.env` to the port
+reserved with your provider (for AirVPN, the port from
+<https://airvpn.org/ports/>) and recreate both services:
+
+```sh
+docker compose up -d
+```
+
+**Check:**
+
+```sh
+docker compose logs gluetun | grep -i "gluetun wrapper"
+docker compose exec acestream cat /tmp/gluetun/port_forwarding   # static
+docker compose exec acestream cat /tmp/gluetun/static_port       # <port>
+docker compose logs acestream | grep -iE "static forwarded port|inbound|waiting"
+docker compose logs gluetun | grep -iE "firewall|allowed input port"
+```
+
+The wrapper adds the static port to `FIREWALL_VPN_INPUT_PORTS` automatically,
+so Gluetun's firewall should log the port allowed through `tun0`. If the engine
+binds the port locally (`ss -lntup`) but external probes fail, verify that the
+port is actually forwarded to your VPN account on the provider's side and that
+you use the VPN exit IP, not the Docker host IP. See
+[32 P2P port forwarding](../30-39-architecture/32-p2p-port-forwarding.md#verify).
+
 ## Engine waits for the Gluetun VPN
 
-**Symptom:** `engine: waiting for the Gluetun VPN to be ready` (no-port mode)
-or `engine: Gluetun control server ... is not reachable yet; waiting`.
+**Symptom:** `engine: waiting for the Gluetun VPN to be ready` (`off` or
+`static` mode) or `engine: Gluetun control server ... is not reachable yet;
+waiting`.
 
 **Cause:** Gluetun is still connecting, failed to authenticate, or the control
 API is not answering. The supervisor only starts outpace after the VPN reports
-`running` in no-port mode.
+`running` in `off` and `static` modes (in `on` mode it waits for the announced
+port).
 
 **Check:**
 
@@ -70,8 +118,9 @@ does not recreate the engine supervisor state.
 docker compose up -d
 ```
 
-A temporary port loss while port forwarding stays `on` is different: the
-engine stops and waits for the next port instead of switching to no-port mode.
+A temporary port loss while port forwarding stays `on` (or the static port
+file disappears in `static` mode) is different: the engine stops and waits for
+the port to return instead of switching to no-port mode.
 
 ## NAT-PMP renewal errors (`connection refused` / `i/o timeout`)
 

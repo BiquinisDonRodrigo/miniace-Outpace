@@ -27,9 +27,12 @@ PORT_FORWARD_ONLY=on
 
 If you use another provider, configure it from the
 [Gluetun provider wiki](https://github.com/qdm12/gluetun-wiki/tree/main/setup/providers).
-Set `VPN_PORT_FORWARDING=off` if your provider does not support port
-forwarding. `gluetun.env` is gitignored and should be mode `0600` when it
-contains secrets.
+For AirVPN or any provider with a fixed manually assigned port, use
+`VPN_PORT_FORWARDING=static` and `VPN_PORT_FORWARDING_STATIC_PORT=<port>`; see
+[14 Gluetun configuration](../10-19-getting-started/14-gluetun-configuration.md)
+for the complete ProtonVPN and AirVPN recipes. Set `VPN_PORT_FORWARDING=off`
+if your provider does not support port forwarding. `gluetun.env` is gitignored
+and should be mode `0600` when it contains secrets.
 
 ## 3. Replace `.env`
 
@@ -88,13 +91,15 @@ is preserved, so the engine keeps its node identity.
 After migration:
 
 ```sh
-docker compose logs gluetun | grep -i "forwarded port"
+docker compose logs gluetun | grep -iE "forwarded port|firewall|gluetun wrapper"
 docker compose logs acestream | grep -E "port-forwarding mode|starting outpace|inbound disabled"
 docker compose exec acestream /opt/miniace-outpace/healthcheck.sh
 ```
 
 - With `VPN_PORT_FORWARDING=on`, the engine should log the announced port and
   bind it.
+- With `VPN_PORT_FORWARDING=static`, it should log `static forwarded port`
+  and bind `/tmp/gluetun/static_port`.
 - With `VPN_PORT_FORWARDING=off`, it should log `inbound disabled` and start
   without waiting for a port.
 

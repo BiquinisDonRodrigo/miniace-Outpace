@@ -11,12 +11,14 @@ sourcing it has no side effects.
 | `validate_outpace_config` | Rejects malformed integration values (`OUTPACE_BIND` port, cache type, watch interval, missing binary) |
 | `outpace_alive` | Runs `outpace healthcheck --addr "$OUTPACE_BIND" --timeout 3` |
 | `query_gluetun_vpn_status` | Reads `GET /v1/vpn/status`; marks the control API as seen |
-| `query_gluetun_port` | Resolves the announced port (control API → status file fallback only after API seen) |
-| `read_port_forwarding_mode` | Reads `on`/`off` from the shared Gluetun state file |
+| `query_gluetun_port` | Resolves the announced port for mode `on` (control API → status file fallback only after API seen) |
+| `query_static_port` | Reads and validates `/tmp/gluetun/static_port` for mode `static` |
+| `current_forwarded_port` | Returns the current port for an inbound-capable mode (`on` → API/file, `static` → static file) |
+| `read_port_forwarding_mode` | Reads `on`/`off`/`static` from the shared Gluetun state file |
 | `outpace_pids` / `stop_engine` / `sweep_engine_leftovers` | Process management via `/proc` (the image ships no `ps`) |
 | `start_outpace` | Spawns `outpace serve` with integration overrides described in [32](32-p2p-port-forwarding.md) |
 | `start_engine` | Supervisor loop: wait for Gluetun, resolve mode/port, spawn, readiness probe, backoff on crashes |
-| `port_watch_loop` | In port-forwarding mode, detects rotations and stops the engine to force rebind |
+| `port_watch_loop` | In `on`/`static` modes, detects port rotations/changes and stops the engine to force rebind |
 | `engine_init` | Validates integration config, creates data/cache dirs, clears per-run state files |
 
 ## Process lifecycle
@@ -38,9 +40,16 @@ settings: it passes the `.env` environment to `outpace serve` and lets the
 engine reject its own invalid values. It only coordinates values owned by
 Gluetun:
 
-- `OUTPACE_PEER_LISTEN` when `VPN_PORT_FORWARDING=on`;
-- `OUTPACE_ENABLE_INBOUND=0` when `VPN_PORT_FORWARDING=off`;
+- `OUTPACE_PEER_LISTEN=0.0.0.0:<port>` and inbound enabled in modes `on` and
+  `static`;
+- `OUTPACE_ENABLE_INBOUND=0` in mode `off`;
 - `OUTPACE_ENABLE_PORT_MAPPING=0` always.
+
+Mode `on` resolves the port through `/v1/portforward`; mode `static` reads
+`/tmp/gluetun/static_port` and never queries `/v1/portforward`, because
+Gluetun runs with native port forwarding disabled in that mode. Modes `off`
+and `static` wait until the Gluetun VPN reports `running` before starting
+outpace.
 
 `OUTPACE_BIND`, `OUTPACE_DATA_DIR` and `OUTPACE_CACHE_TYPE`/`OUTPACE_CACHE_DIR`
 are read by the supervisor for health probing and directory creation. They are

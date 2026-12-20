@@ -16,13 +16,18 @@ docker compose exec acestream cat /tmp/gluetun/port_forwarding
 docker compose exec acestream curl -s http://127.0.0.1:8001/v1/vpn/status
 docker compose exec acestream curl -s http://127.0.0.1:8001/v1/portforward
 docker compose exec acestream cat /tmp/gluetun/forwarded_port
+docker compose exec acestream cat /tmp/gluetun/static_port
 docker compose exec acestream cat /tmp/miniace-outpace/gluetun_p2p_port
 docker compose exec acestream cat /tmp/miniace-outpace/active_p2p_port
-docker compose logs gluetun | grep -i "forwarded port"
+docker compose logs gluetun | grep -iE "forwarded port|firewall|gluetun wrapper"
 ```
 
-In no-port mode there is no forwarded port to inspect; `port_forwarding`
-contains `off` and `active_p2p_port` is absent.
+`port_forwarding` contains `on`, `static` or `off`:
+
+- `on`: `/v1/portforward` and `forwarded_port` hold the announced port.
+- `static`: `static_port` holds the fixed provider-assigned port and
+  `/v1/portforward` is intentionally unused (Gluetun runs in no-port mode).
+- `off`: there is no forwarded port to inspect; `active_p2p_port` is absent.
 
 ## Engine
 
@@ -94,10 +99,16 @@ docker compose exec acestream ss -lntup
 
 Expected:
 
-- port forwarding on: API port (default 6878), announced P2P port (TCP)
+- port forwarding `on`: API port (default 6878), announced P2P port (TCP)
   and loopback RTMP 1935; no static 8621 unless announced;
-- port forwarding off: API port and loopback RTMP only; no P2P inbound
+- port forwarding `static`: API port, the fixed `static_port` (TCP) and
+  loopback RTMP 1935;
+- port forwarding `off`: API port and loopback RTMP only; no P2P inbound
   listener.
+
+For bandwidth and interface diagnostics, the image includes `bmon`
+(`docker compose exec acestream bmon -p eth0`) and `net-tools` (`netstat`,
+`ifconfig`) in addition to `iproute2` (`ss`, `ip`).
 
 ## Disk
 
@@ -116,7 +127,7 @@ Include:
 - host OS and architecture (`uname -a`, `getconf PAGESIZE` on ARM);
 - the output of `docker compose logs` for the affected service;
 - whether the issue appears on first boot or after an update;
-- whether `VPN_PORT_FORWARDING` is `on` or `off`;
+- whether `VPN_PORT_FORWARDING` is `on`, `static` or `off`;
 - the output of `docker compose exec acestream /opt/miniace-outpace/healthcheck.sh`;
 - `docker compose config` if relevant — **redact VPN credentials and any
   provider secrets** before pasting it anywhere.

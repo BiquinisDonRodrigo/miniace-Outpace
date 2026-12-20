@@ -5,7 +5,7 @@ The whole directory is gitignored.
 
 ```text
 data/
-├── gluetun/        # forwarded_port, port_forwarding, ip status files
+├── gluetun/        # forwarded_port, static_port, port_forwarding, ip status files
 └── acestream/
     └── outpace/
         ├── identity.seed   # outpace node identity
@@ -15,7 +15,7 @@ data/
 
 | Path | Written by | Contents | Safe to delete |
 |---|---|---|---|
-| `gluetun/` | Gluetun + wrapper | `forwarded_port`, `port_forwarding`, `ip` | Yes (recreated) |
+| `gluetun/` | Gluetun + wrapper | `forwarded_port`, `static_port`, `port_forwarding`, `ip` | Yes (recreated) |
 | `acestream/outpace/identity.seed` | outpace | Node identity | Not recommended |
 | `acestream/outpace/descriptors/` | outpace | Last good catalog descriptors for live content ids | Yes (rebuilt) |
 | `acestream/outpace/cache/` | outpace | Optional disk-mode piece cache and `.outpace-cache` sentinel | Yes (ephemeral) |
@@ -25,12 +25,15 @@ Notes:
 - Docker creates missing bind-mount directories as root. Create `data/`
   yourself before the first `docker compose up` if you prefer to control
   ownership (see [12 Installation](../10-19-getting-started/12-installation.md)).
-- `data/gluetun/port_forwarding` is the single boolean written by the Gluetun
-  wrapper entrypoint before Gluetun starts; the engine container mounts
-  `data/gluetun` read-only.
-- `data/gluetun/forwarded_port` is written by Gluetun and consulted only as a
-  fallback after the control API has been reached in the current run; see
-  [32 P2P port forwarding](32-p2p-port-forwarding.md).
+- `data/gluetun/port_forwarding` is the mode (`on`, `off` or `static`)
+  written by the Gluetun wrapper entrypoint before Gluetun starts; the engine
+  container mounts `data/gluetun` read-only.
+- `data/gluetun/forwarded_port` is written by Gluetun in mode `on` and
+  consulted only as a fallback after the control API has been reached in the
+  current run.
+- `data/gluetun/static_port` is written by the wrapper in mode `static` with
+  the fixed provider-assigned port; it is removed in modes `on` and `off`.
+  See [32 P2P port forwarding](32-p2p-port-forwarding.md).
 - The outpace cache is bounded per active stream by
   `OUTPACE_SEED_STORE_BYTES` and `OUTPACE_SEED_RETENTION_SECS`; see
   [13 Outpace configuration](../10-19-getting-started/13-outpace-configuration.md).

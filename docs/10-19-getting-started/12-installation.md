@@ -18,16 +18,18 @@ cp gluetun.env.example gluetun.env
 
 ### Configure Gluetun
 
-Edit `gluetun.env` and configure your VPN provider following the official
+Edit `gluetun.env` and configure your VPN provider. See the recipes in
+[14 Gluetun configuration](14-gluetun-configuration.md) and the official
 Gluetun wiki:
 
 - [Provider setup](https://github.com/qdm12/gluetun-wiki/tree/main/setup/providers)
 - [Port-forwarding options](https://github.com/qdm12/gluetun-wiki/blob/main/setup/options/port-forwarding.md)
 
-Set `VPN_PORT_FORWARDING=on` only if your provider supports port forwarding
-and you have configured the provider-specific options; otherwise leave it
-`off`. `gluetun.env` is gitignored and usually contains secrets. See
-[14 Gluetun configuration](14-gluetun-configuration.md).
+Use `VPN_PORT_FORWARDING=on` for providers with Gluetun-native port forwarding
+and the provider-specific options configured; use
+`VPN_PORT_FORWARDING=static` plus `VPN_PORT_FORWARDING_STATIC_PORT` for a
+manually assigned fixed port such as AirVPN; otherwise leave it `off`.
+`gluetun.env` is gitignored and usually contains secrets.
 
 ### Configure outpace (optional)
 

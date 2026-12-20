@@ -75,7 +75,7 @@ except where miniace-Outpace deliberately coordinates a value with Gluetun.
 | `OUTPACE_ADOPT_INBOUND` | `0` | Adopt one inbound peer as upstream while inbound serving is on. |
 | `OUTPACE_MAX_PIECE_ADVANCE` | `256` | Max pieces scheduled in one forward step (max 16384). |
 | `OUTPACE_MAX_REASM_PIECES_AHEAD` | `512` | Max pieces accepted ahead of the emit cursor (max 65536). |
-| `OUTPACE_PEER_LISTEN` | unset / managed | Inbound listener. The supervisor sets `0.0.0.0:<forwarded>` when port forwarding is on; ignored with inbound off. |
+| `OUTPACE_PEER_LISTEN` | unset / managed | Inbound listener. The supervisor sets `0.0.0.0:<port>` when port forwarding is `on` or `static`; ignored with inbound off. |
 | `OUTPACE_ENABLE_PORT_MAPPING` | `0` | Forced to `0` by Compose: Gluetun owns NAT-PMP/UPnP. |
 | `OUTPACE_PORT_MAP_BACKEND` | `auto` | Only relevant if engine port mapping is enabled (`auto`, `upnp`, `natpmp`, `none`). |
 | `OUTPACE_PORT_MAP_EXTERNAL_PORT` | unset | Optional external port requested from the gateway when mapping is enabled. |
@@ -185,12 +185,12 @@ binary in a custom image; see the upstream [SRT guide](https://github.com/outpac
 | Variable | Default | Description |
 |---|---|---|
 | `ACESTREAM_HTTP_PORT` | `6878` | Host port published through Gluetun for the engine API. Container port follows `OUTPACE_BIND` (6878 by default). |
-| `PORT_WATCH_INTERVAL_S` | `10` | Seconds between checks of the Gluetun-announced forwarded port; ignored in no-port mode. |
+| `PORT_WATCH_INTERVAL_S` | `10` | Seconds between checks of the active forwarded/static port; ignored in `off` mode. |
 | `TZ` | `Europe/Madrid` | Timezone for the containers (logs). |
 
 The supervisor sets or overrides these at engine launch:
 
-- `OUTPACE_PEER_LISTEN=0.0.0.0:<forwarded>` when `VPN_PORT_FORWARDING=on`;
+- `OUTPACE_PEER_LISTEN=0.0.0.0:<port>` when `VPN_PORT_FORWARDING=on` (Gluetun-announced port) or `static` (fixed provider-assigned port);
 - `OUTPACE_ENABLE_INBOUND=0` and no port waiting when `VPN_PORT_FORWARDING=off`;
 - `OUTPACE_ENABLE_PORT_MAPPING=0` always (Gluetun owns NAT-PMP/UPnP).
 
@@ -204,8 +204,8 @@ Compose port mapping and healthcheck.
 
 - **No settings API.** Everything is configured through `OUTPACE_*`.
 - **Upload-first by default.** `OUTPACE_ENABLE_INBOUND=1` and
-  `OUTPACE_ENABLE_SEEDING=1` make outpace a full P2P participant; in no-port
-  mode inbound serving is forced off.
+  `OUTPACE_ENABLE_SEEDING=1` make outpace a full P2P participant; with
+  `VPN_PORT_FORWARDING=off` inbound serving is forced off.
 - **No bundled playlists.** The engine serves streams; an external project
   handles playlist generation.
 - **Port mapping** is owned by Gluetun. The engine's `OUTPACE_ENABLE_PORT_MAPPING`

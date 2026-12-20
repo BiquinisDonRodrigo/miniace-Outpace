@@ -30,12 +30,18 @@ Gluetun supports many providers; configure yours using the official wiki:
 You need provider credentials (and, where applicable, a WireGuard
 configuration or OpenVPN credentials) placed only in `gluetun.env`. Some
 providers require a paid plan for port forwarding; others do not offer port
-forwarding at all.
+forwarding at all. Ready-to-use recipes for ProtonVPN and AirVPN are in
+[14 Gluetun configuration](14-gluetun-configuration.md).
 
-Port forwarding is optional:
+Port forwarding is optional and has three modes:
 
-- **`VPN_PORT_FORWARDING=on`** — Gluetun negotiates a forwarded port (for
-  providers that support it) and outpace binds only that port.
+- **`VPN_PORT_FORWARDING=on`** — Gluetun-native port forwarding (ProtonVPN,
+  PIA, PrivateVPN, Perfect Privacy, …): Gluetun negotiates a forwarded port
+  and outpace binds only that port.
+- **`VPN_PORT_FORWARDING=static`** — provider-assigned fixed port (for example
+  AirVPN), configured with `VPN_PORT_FORWARDING_STATIC_PORT`; the wrapper
+  allows it on the tunnel firewall and outpace binds it after the VPN is
+  running.
 - **`VPN_PORT_FORWARDING=off`** — Gluetun still tunnels all traffic and keeps
   the kill switch; outpace runs outbound-only with inbound serving disabled
   and does not wait for a port.

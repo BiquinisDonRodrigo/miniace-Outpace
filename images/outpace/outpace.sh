@@ -5,11 +5,15 @@
 # decides what to run and in which order (engine_init -> start_engine & ->
 # port_watch_loop &).
 #
-# The engine runs behind Gluetun's network namespace. When the VPN provider
-# supports port forwarding, the engine binds only the port announced by
-# Gluetun and is restarted when it rotates. When the provider does not support
-# port forwarding, the engine runs as an outbound-only participant with
-# inbound serving disabled; it never waits for a port that will not arrive.
+# The engine runs behind Gluetun's network namespace. The wrapper publishes
+# one of three port-forwarding modes:
+#   - on: Gluetun natively announces the port; the engine binds only that port
+#     and is restarted when it rotates.
+#   - static: the provider assigns a fixed port (for example AirVPN); the
+#     wrapper publishes it and allows it on the tunnel firewall; the engine
+#     binds that fixed port without asking Gluetun's port-forwarding API.
+#   - off: the engine runs as an outbound-only participant with inbound
+#     serving disabled; it never waits for a port that will not arrive.
 
 STATE_DIR="${STATE_DIR:-/tmp/miniace-outpace}"
 GLUETUN_P2P_PORT_FILE="$STATE_DIR/gluetun_p2p_port"
@@ -20,10 +24,12 @@ GLUETUN_API_SEEN_FILE="$STATE_DIR/gluetun_api_seen"
 # gluetun service). GET /v1/portforward returns {"ports":[...],"port":N};
 # port 0 means no forwarded port right now. GET /v1/vpn/status returns
 # {"status":"running"} once the tunnel is up. Gluetun's wrapper entrypoint
-# publishes only the port-forwarding boolean to the shared volume.
+# publishes the port-forwarding mode and, in static mode, the fixed port to
+# the shared volume.
 GLUETUN_CONTROL_BASE="${GLUETUN_CONTROL_BASE:-http://127.0.0.1:8001}"
 GLUETUN_PORT_FILE="${GLUETUN_PORT_FILE:-/tmp/gluetun/forwarded_port}"
 GLUETUN_PORT_FORWARDING_FILE="${GLUETUN_PORT_FORWARDING_FILE:-/tmp/gluetun/port_forwarding}"
+GLUETUN_STATIC_PORT_FILE="${GLUETUN_STATIC_PORT_FILE:-/tmp/gluetun/static_port}"
 PORT_WATCH_INTERVAL_S="${PORT_WATCH_INTERVAL_S:-10}"
 
 OUTPACE_BIN="${OUTPACE_BIN:-/opt/miniace-outpace/outpace}"
@@ -119,15 +125,36 @@ query_gluetun_port() {
   fi
 }
 
-# Echo the port-forwarding mode published by Gluetun (on or off). Fails while
-# the file is missing or invalid. Callers read it only after the Gluetun
-# control API answers, so the file belongs to the current Gluetun container.
+# Echo the static port published by the Gluetun wrapper, or nothing. Static
+# providers assign a fixed port that Gluetun does not negotiate.
+query_static_port() {
+  local port
+  [[ -r "$GLUETUN_STATIC_PORT_FILE" ]] || return 0
+  port=$(tr -d '[:space:]' < "$GLUETUN_STATIC_PORT_FILE" 2>/dev/null) || return 0
+  if is_valid_port "$port"; then
+    printf '%s\n' "$port"
+  fi
+}
+
+# Echo the current P2P port for an inbound-capable mode (on or static), or
+# nothing when the port is not available. Used by the supervisor and watcher.
+current_forwarded_port() {
+  case "$1" in
+    on) query_gluetun_port ;;
+    static) query_static_port ;;
+    *) return 0 ;;
+  esac
+}
+
+# Echo the port-forwarding mode published by Gluetun (on, off or static).
+# Fails while the file is missing or invalid. Callers read it only after the
+# Gluetun control API answers, so the file belongs to the current Gluetun run.
 read_port_forwarding_mode() {
   local mode
   [[ -r "$GLUETUN_PORT_FORWARDING_FILE" ]] || return 1
   mode=$(tr -d '[:space:]' < "$GLUETUN_PORT_FORWARDING_FILE" 2>/dev/null) || return 1
   case "$mode" in
-    on|off) printf '%s\n' "$mode" ;;
+    on|off|static) printf '%s\n' "$mode" ;;
     *) return 1 ;;
   esac
 }
@@ -176,24 +203,27 @@ sweep_engine_leftovers() {
 # Spawn outpace as the supervisor's background child. All OUTPACE_* settings
 # come from the container environment (.env); the integration overrides only
 # what Gluetun owns:
-#   - port-forwarding mode: bind the announced P2P port, otherwise disable
-#     inbound serving so no unforwarded listener is exposed;
+#   - port-forwarding mode: bind the forwarded/static P2P port, otherwise
+#     disable inbound serving so no unforwarded listener is exposed;
 #   - port mapping: Gluetun owns NAT-PMP/UPnP, so outpace never maps ports.
 start_outpace() {
   local mode=$1 p2p=${2:-}
-  if [[ "$mode" == on ]]; then
-    OUTPACE_BIND="$OUTPACE_BIND" \
-    OUTPACE_DATA_DIR="$OUTPACE_DATA_DIR" \
-    OUTPACE_PEER_LISTEN="0.0.0.0:${p2p}" \
-    OUTPACE_ENABLE_PORT_MAPPING=0 \
-    "$OUTPACE_BIN" serve 2>&1 &
-  else
-    OUTPACE_BIND="$OUTPACE_BIND" \
-    OUTPACE_DATA_DIR="$OUTPACE_DATA_DIR" \
-    OUTPACE_ENABLE_INBOUND=0 \
-    OUTPACE_ENABLE_PORT_MAPPING=0 \
-    "$OUTPACE_BIN" serve 2>&1 &
-  fi
+  case "$mode" in
+    on|static)
+      OUTPACE_BIND="$OUTPACE_BIND" \
+      OUTPACE_DATA_DIR="$OUTPACE_DATA_DIR" \
+      OUTPACE_PEER_LISTEN="0.0.0.0:${p2p}" \
+      OUTPACE_ENABLE_PORT_MAPPING=0 \
+      "$OUTPACE_BIN" serve 2>&1 &
+      ;;
+    *)
+      OUTPACE_BIND="$OUTPACE_BIND" \
+      OUTPACE_DATA_DIR="$OUTPACE_DATA_DIR" \
+      OUTPACE_ENABLE_INBOUND=0 \
+      OUTPACE_ENABLE_PORT_MAPPING=0 \
+      "$OUTPACE_BIN" serve 2>&1 &
+      ;;
+  esac
 }
 
 # Engine supervisor.
@@ -232,23 +262,40 @@ start_engine() {
       logged_mode=$mode
     fi
 
-    if [[ "$mode" == off ]]; then
-      if [[ "$status" != "running" ]]; then
-        echo "engine: waiting for the Gluetun VPN to be ready before starting outpace" >&2
-        sleep 5
-        continue
-      fi
-      p2p=""
-      key="off"
-    else
-      p2p=$(query_gluetun_port)
-      if ! is_valid_port "$p2p"; then
-        echo "engine: no Gluetun forwarded port available yet; waiting (the engine only binds the announced P2P port)" >&2
-        sleep 5
-        continue
-      fi
-      key="$p2p"
-    fi
+    case "$mode" in
+      off)
+        if [[ "$status" != "running" ]]; then
+          echo "engine: waiting for the Gluetun VPN to be ready before starting outpace" >&2
+          sleep 5
+          continue
+        fi
+        p2p=""
+        key="off"
+        ;;
+      on)
+        p2p=$(query_gluetun_port)
+        if ! is_valid_port "$p2p"; then
+          echo "engine: no Gluetun forwarded port available yet; waiting (the engine only binds the announced P2P port)" >&2
+          sleep 5
+          continue
+        fi
+        key="$p2p"
+        ;;
+      static)
+        p2p=$(query_static_port)
+        if ! is_valid_port "$p2p"; then
+          echo "engine: no static forwarded port available yet; waiting (check VPN_PORT_FORWARDING_STATIC_PORT in gluetun.env)" >&2
+          sleep 5
+          continue
+        fi
+        if [[ "$status" != "running" ]]; then
+          echo "engine: waiting for the Gluetun VPN to be ready before starting outpace" >&2
+          sleep 5
+          continue
+        fi
+        key="static:$p2p"
+        ;;
+    esac
 
     if (( running )) && [[ "$key" == "$active_key" ]]; then
       running=0
@@ -263,12 +310,16 @@ start_engine() {
     stop_engine
     active_key=$key
     active_p2p=$p2p
-    if [[ "$mode" == on ]]; then
+    if [[ "$mode" == on || "$mode" == static ]]; then
       printf '%s\n' "$p2p" > "$ACTIVE_P2P_PORT_FILE" 2>/dev/null || true
-      echo "engine: starting outpace (HTTP API on $OUTPACE_BIND, P2P on forwarded port $p2p)"
+      if [[ "$mode" == static ]]; then
+        echo "engine: starting outpace (HTTP API on $OUTPACE_BIND, P2P on static forwarded port $p2p)"
+      else
+        echo "engine: starting outpace (HTTP API on $OUTPACE_BIND, P2P on forwarded port $p2p)"
+      fi
     else
       rm -f "$ACTIVE_P2P_PORT_FILE" 2>/dev/null || true
-      echo "engine: starting outpace (HTTP API on $OUTPACE_BIND, inbound disabled: VPN provider has no port forwarding)"
+      echo "engine: starting outpace (HTTP API on $OUTPACE_BIND, inbound disabled: VPN port forwarding is off)"
     fi
     start_outpace "$mode" "$p2p"
     pid=$!
@@ -291,8 +342,8 @@ start_engine() {
     fi
     stop_engine
     wait "$pid" 2>/dev/null || true
-    if [[ "$mode" == on ]]; then
-      latest=$(query_gluetun_port)
+    if [[ "$mode" == on || "$mode" == static ]]; then
+      latest=$(current_forwarded_port "$mode")
       if is_valid_port "$latest" && [[ "$latest" != "$p2p" ]]; then
         echo "engine: forwarded port rotated underneath us ($p2p -> $latest); respawning immediately" >&2
         backoff=3
@@ -306,25 +357,28 @@ start_engine() {
   done
 }
 
-# Port-forward watcher: providers rotate the forwarded port on reconnect.
-# When it changes, stop the engine so the supervisor respawns it bound to the
-# new port. When Gluetun stops announcing a port altogether, stop the engine
-# too: it never keeps binding a port the VPN no longer forwards. Providers
-# without port forwarding never enter this path.
+# Port-forward watcher. In mode on, providers rotate the forwarded port on
+# reconnect; in mode static the fixed port is re-read from the shared volume.
+# When the port changes or disappears, stop the engine so the supervisor
+# respawns it bound to the current port. Mode off never enters this path.
 port_watch_loop() {
   while true; do
     sleep "$PORT_WATCH_INTERVAL_S"
-    local mode gluetun_port active_port
+    local mode next_port active_port
     mode=$(read_port_forwarding_mode) || continue
-    [[ "$mode" == on ]] || continue
-    gluetun_port=$(query_gluetun_port)
+    [[ "$mode" == on || "$mode" == static ]] || continue
+    next_port=$(current_forwarded_port "$mode")
     active_port=""
     [[ -r "$ACTIVE_P2P_PORT_FILE" ]] && active_port=$(<"$ACTIVE_P2P_PORT_FILE")
-    if [[ -n "$active_port" && "$gluetun_port" != "$active_port" ]] && outpace_alive; then
-      if [[ -z "$gluetun_port" ]]; then
-        echo "engine: Gluetun stopped announcing a forwarded port; stopping the engine until a new port is announced" >&2
+    if [[ -n "$active_port" && "$next_port" != "$active_port" ]] && outpace_alive; then
+      if [[ -z "$next_port" ]]; then
+        if [[ "$mode" == static ]]; then
+          echo "engine: static forwarded port is no longer available; stopping the engine until it is restored" >&2
+        else
+          echo "engine: Gluetun stopped announcing a forwarded port; stopping the engine until a new port is announced" >&2
+        fi
       else
-        echo "engine: Gluetun forwarded port changed ($active_port -> $gluetun_port); restarting engine to rebind" >&2
+        echo "engine: forwarded port changed ($active_port -> $next_port); restarting engine to rebind" >&2
       fi
       stop_engine
       rm -f "$ACTIVE_P2P_PORT_FILE" 2>/dev/null || true

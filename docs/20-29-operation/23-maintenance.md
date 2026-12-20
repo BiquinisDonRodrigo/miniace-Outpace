@@ -78,8 +78,10 @@ outpace writes its `.outpace-cache` sentinel on the next disk-mode start.
 When `VPN_PORT_FORWARDING=on`, the port watcher checks for changes every
 `PORT_WATCH_INTERVAL_S` (default 10 s) and restarts the engine bound to the
 new port; players reconnect on their own. A brief interruption is expected.
-When `VPN_PORT_FORWARDING=off`, there is no port to rotate and the watcher
-does not stop the engine.
+In `static` mode the fixed port does not rotate on its own, but the watcher
+still re-reads `/tmp/gluetun/static_port` and restarts the engine if it
+changes or disappears. In `off` mode there is no port to rotate and the
+watcher does not stop the engine.
 
 To change VPN location or provider, edit `gluetun.env` and recreate the
 stack:
@@ -88,6 +90,8 @@ stack:
 docker compose up -d
 ```
 
-A new server may yield a new forwarded port; the engine rebinds
-automatically. Changing `VPN_PORT_FORWARDING` requires recreating both
-containers so the engine applies the new mode.
+A new server may yield a new forwarded port in `on` mode; the engine rebinds
+automatically. For `static` providers, update `VPN_PORT_FORWARDING_STATIC_PORT`
+in `gluetun.env` and recreate both services so the wrapper republishes the
+port and the firewall rule. Changing `VPN_PORT_FORWARDING` requires recreating
+both containers so the engine applies the new mode.

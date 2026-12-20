@@ -6,12 +6,29 @@ Most outpace features are configured directly through `OUTPACE_*` variables in
 and [.env.example](../../.env.example). This page highlights the features with
 extra operational caveats.
 
-## No-port VPN providers
+## VPN providers and port forwarding
 
-Set `VPN_PORT_FORWARDING=off` in `gluetun.env`. The supervisor starts outpace
-once Gluetun reports the VPN running, forces `OUTPACE_ENABLE_INBOUND=0` and
-never waits for a forwarded port. Outbound P2P connections remain active; set
-`OUTPACE_ENABLE_SEEDING=0` if you also want to disable reciprocal uploads.
+Providers with Gluetun-native port forwarding (ProtonVPN, PIA, PrivateVPN,
+Perfect Privacy, …) use `VPN_PORT_FORWARDING=on` plus the provider-specific
+variables from their Gluetun wiki page.
+
+Providers with a fixed manually assigned port (for example AirVPN) use:
+
+```dotenv
+VPN_PORT_FORWARDING=static
+VPN_PORT_FORWARDING_STATIC_PORT=<reserved-port>
+```
+
+The wrapper allows the static port on the tunnel firewall and outpace binds it
+once the VPN is running. See
+[14 Gluetun configuration](../10-19-getting-started/14-gluetun-configuration.md)
+for complete ProtonVPN and AirVPN recipes.
+
+Providers without port forwarding use `VPN_PORT_FORWARDING=off` in
+`gluetun.env`. The supervisor starts outpace once Gluetun reports the VPN
+running, forces `OUTPACE_ENABLE_INBOUND=0` and never waits for a forwarded
+port. Outbound P2P connections remain active; set `OUTPACE_ENABLE_SEEDING=0`
+if you also want to disable reciprocal uploads.
 
 ## Private peer mode
 

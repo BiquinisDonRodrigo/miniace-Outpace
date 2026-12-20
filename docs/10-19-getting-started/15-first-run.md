@@ -1,18 +1,23 @@
 # 15 First run
 
 The first boot waits for Gluetun to establish the VPN. If port forwarding is
-enabled, it also waits for the provider's port announcement. There is no
+enabled (`on` or `static`), it also waits for a valid P2P port. There is no
 playlist sync or IPFS initialization anymore; the engine starts as soon as
 its mode allows.
 
 ## What happens, in order
 
-1. **gluetun** loads `gluetun.env`, publishes `VPN_PORT_FORWARDING=on|off` to
-   the shared state volume and starts the official entrypoint. It connects
-   the VPN and, when enabled, requests the provider's forwarded port.
+1. **gluetun** loads `gluetun.env`, publishes `VPN_PORT_FORWARDING=on|off|static`
+   (and the fixed port in `static` mode) to the shared state volume and starts
+   the official entrypoint. It connects the VPN and, in `on` mode, requests
+   the provider's forwarded port; in `static` mode the wrapper allows the
+   configured port on the tunnel firewall and starts Gluetun with native port
+   forwarding off.
 2. **acestream** waits for the Gluetun control API.
    - with port forwarding `on`: it waits until Gluetun reports a valid port,
      then starts outpace bound to that port;
+   - with port forwarding `static`: it waits until Gluetun reports the VPN
+     running and reads the fixed port, then starts outpace bound to it;
    - with port forwarding `off`: it waits until Gluetun reports the VPN
      running, then starts outpace with inbound serving disabled.
 3. The outpace HTTP API answers `/healthz` once the daemon is up.
@@ -32,14 +37,21 @@ docker compose logs gluetun
 docker compose logs acestream
 ```
 
-In port-forwarding mode, Gluetun announced a port and the engine bound it:
+In `on` mode, Gluetun announced a port and the engine bound it:
 
 ```sh
 docker compose logs gluetun | grep -i "forwarded port"
 docker compose logs acestream | grep "starting outpace"
 ```
 
-In no-port mode, the log says the engine starts with inbound disabled:
+In `static` mode, the wrapper wrote the fixed port and the engine bound it:
+
+```sh
+docker compose logs acestream | grep "static forwarded port"
+docker compose exec acestream cat /tmp/gluetun/static_port
+```
+
+In `off` mode, the log says the engine starts with inbound disabled:
 
 ```sh
 docker compose logs acestream | grep "inbound disabled"
@@ -59,7 +71,7 @@ the announced port when port forwarding is enabled):
 docker compose exec acestream ss -lntup | grep -E "6878|<PORT>"
 ```
 
-In no-port mode only the HTTP API (and loopback RTMP, when idle) should be
+In `off` mode only the HTTP API (and loopback RTMP, when idle) should be
 listening; there must be no P2P inbound listener such as 8621.
 
 ## Point a client at it

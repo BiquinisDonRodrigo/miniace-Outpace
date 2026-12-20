@@ -10,7 +10,7 @@
 ├── docs/                         # this documentation (Johnny Decimal)
 ├── data/                         # runtime data (gitignored)
 ├── gluetun/
-│   └── entrypoint.sh             # writes VPN_PORT_FORWARDING=on|off then execs /gluetun-entrypoint
+│   └── entrypoint.sh             # publishes VPN_PORT_FORWARDING=on|off|static (+ static port) then execs /gluetun-entrypoint
 ├── images/
 │   └── outpace/                  # the only custom image
 │       ├── Dockerfile            # multi-arch outpace runtime + supervisor

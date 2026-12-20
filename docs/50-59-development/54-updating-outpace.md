@@ -45,12 +45,12 @@ let it drift.
 
 `images/outpace/outpace.sh` only depends on:
 
-- Gluetun endpoints `/v1/vpn/status` and `/v1/portforward`;
-- the Gluetun mode file `/tmp/gluetun/port_forwarding`;
+- Gluetun endpoints `/v1/vpn/status` and `/v1/portforward` (mode `on` only);
+- the Gluetun mode file `/tmp/gluetun/port_forwarding` and static port file
+  `/tmp/gluetun/static_port`;
 - `outpace healthcheck --addr <OUTPACE_BIND> --timeout 3`;
-- the integration overrides (`OUTPACE_PEER_LISTEN`,
-  `OUTPACE_ENABLE_INBOUND=0` in no-port mode,
-  `OUTPACE_ENABLE_PORT_MAPPING=0`).
+- the integration overrides (`OUTPACE_PEER_LISTEN` in `on`/`static` modes,
+  `OUTPACE_ENABLE_INBOUND=0` in `off` mode, `OUTPACE_ENABLE_PORT_MAPPING=0`).
 
 If an upstream release changes `outpace healthcheck` or inbound/port-mapping
 semantics, update the script, `healthcheck.sh` and the docs together. Avoid
@@ -59,9 +59,10 @@ duplicating upstream validation in the shell supervisor.
 ## 5. Validate
 
 Follow the validation checklist in
-[52 The engine image](52-engine-image.md#validation-checklist), including both
-port-forwarding modes, rotation, loss/recovery, stale-file rejection and a
-multi-arch build. Also run the CI validation step locally:
+[52 The engine image](52-engine-image.md#validation-checklist), including all
+three port-forwarding modes (`on`, `static`, `off`), rotation, loss/recovery,
+stale-file rejection and a multi-arch build. Also run the CI validation step
+locally:
 
 ```sh
 bash -n images/outpace/entrypoint.sh images/outpace/outpace.sh images/outpace/healthcheck.sh
