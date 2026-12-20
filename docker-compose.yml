@@ -1,0 +1,81 @@
+services:
+  # VPN gateway. Official Gluetun image (upstream: github.com/passteque/gluetun,
+  # also published as qmcgaw/gluetun and ghcr.io/qdm12/gluetun). Pinned to the
+  # 2026-11-26 multi-arch index digest built from master; no stable release
+  # includes the NAT-PMP client fix that retries transient "connection
+  # refused" renewals instead of tearing down the forwarded port (gluetun
+  # #3462, fixed by #3464), so master remains the pin source. Versus the
+  # previous pin (2026-09-26, commit ded7fd0) it also picks up port-forward
+  # loop robustness fixes (#3503 and related), the WireGuard IP-rule leak
+  # fix (#3510) and ProtonVPN corrections (#3540, #3547). Bump the digest
+  # deliberately when upgrading.
+  #
+  # Provider credentials and provider-specific options live in gluetun.env
+  # (gitignored, see gluetun.env.example). The small wrapper entrypoint only
+  # publishes VPN_PORT_FORWARDING=on|off to the shared volume before handing
+  # control to the official /gluetun-entrypoint; no credential is exposed to
+  # the engine container. The control server is bound to 127.0.0.1:8001 so only
+  # containers sharing this network namespace (the engine) can reach it.
+  gluetun:
+    image: qmcgaw/gluetun@sha256:6d21823e204e99adbb0aa811105504514d16150cc5299f443f191c28792fcf4b
+    container_name: miniace-outpace-gluetun
+    entrypoint: ["/bin/sh", "/gluetun/entrypoint.sh"]
+    env_file:
+      - ./gluetun.env
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      - HTTP_CONTROL_SERVER_ADDRESS=127.0.0.1:8001
+      - HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE={"auth":"none"}
+      - HEALTH_TARGET_ADDRESSES=cloudflare.com:80
+      - FIREWALL_INPUT_PORTS=6878
+      - TZ=${TZ:-Europe/Madrid}
+    volumes:
+      - ./data/gluetun:/tmp/gluetun
+      - ./gluetun/entrypoint.sh:/gluetun/entrypoint.sh:ro
+    ports:
+      - "${ACESTREAM_HTTP_PORT:-6878}:6878"
+    restart: unless-stopped
+
+  # outpace engine + Gluetun/VPN port supervision.
+  # The only custom image in the stack; shares gluetun's network namespace so
+  # the engine egresses through the VPN and binds the forwarded P2P port when
+  # the provider supports port forwarding. All OUTPACE_* settings come from
+  # .env (see .env.example); the supervisor only coordinates the Gluetun-owned
+  # pieces (inbound mode, peer listener and port mapping).
+  # The image is built for linux/amd64, linux/arm64 and linux/arm/v7.
+  acestream:
+    build:
+      context: ./images/outpace
+    image: ghcr.io/biquinisdonrodrigo/miniace-outpace:latest
+    container_name: miniace-outpace-acestream
+    init: true
+    network_mode: "service:gluetun"
+    depends_on:
+      - gluetun
+    env_file:
+      - ./.env
+    environment:
+      - TZ=${TZ:-Europe/Madrid}
+      - OUTPACE_BIND=${OUTPACE_BIND:-0.0.0.0:6878}
+      - OUTPACE_DATA_DIR=${OUTPACE_DATA_DIR:-/acestream/outpace}
+      - OUTPACE_RTMP_BIND=${OUTPACE_RTMP_BIND:-127.0.0.1:1935}
+      - OUTPACE_ACE_COMPAT=${OUTPACE_ACE_COMPAT:-1}
+      - OUTPACE_ENABLE_PORT_MAPPING=0
+      - PORT_WATCH_INTERVAL_S=${PORT_WATCH_INTERVAL_S:-10}
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - ./data/acestream:/acestream
+      - ./data/gluetun:/tmp/gluetun:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    stop_grace_period: 30s
+    restart: unless-stopped

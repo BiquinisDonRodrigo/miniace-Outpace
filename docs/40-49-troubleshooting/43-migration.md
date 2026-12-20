@@ -1,0 +1,102 @@
+# 43 Migration from earlier versions
+
+Earlier versions bundled a third container (Kubo/IPFS), a Python playlist
+sync (`sync.py`), a playlist HTTP server on port 8080 and a `data/sources.json`
+file. Those components and the fixed ProtonVPN configuration in `.env` were
+removed. This guide moves an existing deployment to the current stack.
+
+## 1. Back up current configuration
+
+Keep a private copy of your existing `.env` (it may contain
+`WG_PRIVATE_KEY` and `PROTON_COUNTRIES`) and any `data/sources.json`.
+`data/` is gitignored and is not touched by the update.
+
+## 2. Move VPN settings to `gluetun.env`
+
+If you used ProtonVPN, create `gluetun.env` from the old credentials:
+
+```dotenv
+VPN_SERVICE_PROVIDER=protonvpn
+VPN_TYPE=wireguard
+WIREGUARD_PRIVATE_KEY=<old WG_PRIVATE_KEY>
+SERVER_COUNTRIES=<old PROTON_COUNTRIES, default Netherlands>
+VPN_PORT_FORWARDING=on
+VPN_PORT_FORWARDING_PROVIDER=protonvpn
+PORT_FORWARD_ONLY=on
+```
+
+If you use another provider, configure it from the
+[Gluetun provider wiki](https://github.com/qdm12/gluetun-wiki/tree/main/setup/providers).
+Set `VPN_PORT_FORWARDING=off` if your provider does not support port
+forwarding. `gluetun.env` is gitignored and should be mode `0600` when it
+contains secrets.
+
+## 3. Replace `.env`
+
+Start from the new template and reapply only the settings you still need:
+
+```sh
+cp .env.example .env
+```
+
+Variables removed from `.env`:
+
+| Removed variable | Replacement |
+|---|---|
+| `WG_PRIVATE_KEY`, `PROTON_COUNTRIES` | `gluetun.env` provider settings |
+| `PLAYLISTS_PORT`, `SYNC_INTERVAL`, `IPFS_GATEWAY`, `IPFS_FALLBACK_GATEWAYS` | Removed with the playlist/IPFS stack |
+| `DOCKER_SUBNET` | Removed; no Kubo/Docker-network service remains |
+
+Optional `OUTPACE_*` tuning from older `.env` files should be checked against
+the new [.env.example](../../.env.example) and
+[13 Outpace configuration](../10-19-getting-started/13-outpace-configuration.md);
+the new template exposes all outpace 1.5.1 settings.
+
+## 4. Recreate the stack
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+The old `kubo` container is gone with the new Compose file. Only `gluetun`
+and `acestream` start.
+
+## 5. Move playlist management out
+
+The engine no longer downloads `sources.json`, resolves `ipns://`/`ipfs://`
+origins, rewrites M3U entries or serves port 8080. Configure your external
+playlist manager to point entries at:
+
+```text
+http://<HOST>:6878/ace/getstream?id=<hash>
+```
+
+or the native routes in
+[21 HTTP API](../20-29-operation/21-http-api.md). Keep `data/sources.json`
+until your external manager is updated, then delete the legacy runtime data:
+
+```sh
+rm -rf data/ipfs data/playlists data/sources.json
+```
+
+These paths are no longer read by any current container. `data/acestream/outpace/identity.seed`
+is preserved, so the engine keeps its node identity.
+
+## 6. Check port forwarding mode
+
+After migration:
+
+```sh
+docker compose logs gluetun | grep -i "forwarded port"
+docker compose logs acestream | grep -E "port-forwarding mode|starting outpace|inbound disabled"
+docker compose exec acestream /opt/miniace-outpace/healthcheck.sh
+```
+
+- With `VPN_PORT_FORWARDING=on`, the engine should log the announced port and
+  bind it.
+- With `VPN_PORT_FORWARDING=off`, it should log `inbound disabled` and start
+  without waiting for a port.
+
+If you change `VPN_PORT_FORWARDING` later, run `docker compose up -d` to
+recreate both services.

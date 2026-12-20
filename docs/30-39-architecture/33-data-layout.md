@@ -1,0 +1,53 @@
+# 33 Data layout
+
+Everything persistent lives under `data/`, bind-mounted into the containers.
+The whole directory is gitignored.
+
+```text
+data/
+├── gluetun/        # forwarded_port, port_forwarding, ip status files
+└── acestream/
+    └── outpace/
+        ├── identity.seed   # outpace node identity
+        ├── descriptors/    # optional catalog descriptor fallback
+        └── cache/          # optional disk piece cache
+```
+
+| Path | Written by | Contents | Safe to delete |
+|---|---|---|---|
+| `gluetun/` | Gluetun + wrapper | `forwarded_port`, `port_forwarding`, `ip` | Yes (recreated) |
+| `acestream/outpace/identity.seed` | outpace | Node identity | Not recommended |
+| `acestream/outpace/descriptors/` | outpace | Last good catalog descriptors for live content ids | Yes (rebuilt) |
+| `acestream/outpace/cache/` | outpace | Optional disk-mode piece cache and `.outpace-cache` sentinel | Yes (ephemeral) |
+
+Notes:
+
+- Docker creates missing bind-mount directories as root. Create `data/`
+  yourself before the first `docker compose up` if you prefer to control
+  ownership (see [12 Installation](../10-19-getting-started/12-installation.md)).
+- `data/gluetun/port_forwarding` is the single boolean written by the Gluetun
+  wrapper entrypoint before Gluetun starts; the engine container mounts
+  `data/gluetun` read-only.
+- `data/gluetun/forwarded_port` is written by Gluetun and consulted only as a
+  fallback after the control API has been reached in the current run; see
+  [32 P2P port forwarding](32-p2p-port-forwarding.md).
+- The outpace cache is bounded per active stream by
+  `OUTPACE_SEED_STORE_BYTES` and `OUTPACE_SEED_RETENTION_SECS`; see
+  [13 Outpace configuration](../10-19-getting-started/13-outpace-configuration.md).
+
+## Legacy data from older versions
+
+Versions that included Kubo, IPFS/IPNS sync and the playlist server left:
+
+```text
+data/sources.json
+data/playlists/
+data/ipfs/
+```
+
+These are no longer read by any container. They are safe to delete once you
+have migrated any playlist definitions to your external playlist manager; see
+[43 Migration](../40-49-troubleshooting/43-migration.md).
+
+`data/acestream/state/` and `data/acestream/cache/` from versions using the
+official engine were already unused by outpace and remain safe to delete.

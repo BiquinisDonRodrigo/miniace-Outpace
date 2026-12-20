@@ -1,0 +1,263 @@
+# 41 Common issues
+
+## Engine waits for a forwarded port
+
+**Symptom:** `engine: no Gluetun forwarded port available yet; waiting` in
+`docker compose logs acestream`, and the engine never starts.
+
+**Cause:** `VPN_PORT_FORWARDING=on` is set in `gluetun.env` but Gluetun has not
+obtained a port. Typical reasons: the provider or plan does not include port
+forwarding, provider-specific port-forwarding options are missing (for
+ProtonVPN, `VPN_PORT_FORWARDING_PROVIDER=protonvpn` and optionally
+`PORT_FORWARD_ONLY=on`), or the selected server does not support it.
+
+**Fix:** check the
+[Gluetun port-forwarding wiki](https://github.com/qdm12/gluetun-wiki/blob/main/setup/options/port-forwarding.md)
+for your provider, inspect Gluetun's logs, or switch to no-port mode:
+
+```dotenv
+VPN_PORT_FORWARDING=off
+```
+
+Then recreate both services:
+
+```sh
+docker compose up -d
+```
+
+If your provider does not support port forwarding, leaving it `off` is the
+intended configuration; outpace will run outbound-only.
+
+**Check:**
+
+```sh
+docker compose logs gluetun | grep -iE "port forward|natpmp|error"
+docker compose exec acestream curl -s http://127.0.0.1:8001/v1/portforward
+docker compose exec acestream cat /tmp/gluetun/port_forwarding
+```
+
+## Engine waits for the Gluetun VPN
+
+**Symptom:** `engine: waiting for the Gluetun VPN to be ready` (no-port mode)
+or `engine: Gluetun control server ... is not reachable yet; waiting`.
+
+**Cause:** Gluetun is still connecting, failed to authenticate, or the control
+API is not answering. The supervisor only starts outpace after the VPN reports
+`running` in no-port mode.
+
+**Check:**
+
+```sh
+docker compose logs gluetun
+docker compose exec gluetun ls -la /tmp/gluetun
+docker compose exec acestream curl -s http://127.0.0.1:8001/v1/vpn/status
+```
+
+Fix the provider settings in `gluetun.env` (credentials, server filters,
+protocol). `docker compose up -d` after changes.
+
+## VPN_PORT_FORWARDING changed but the engine did not switch mode
+
+**Symptom:** `engine: WARNING: Gluetun port-forwarding mode changed (...)`
+after editing `gluetun.env` and restarting only Gluetun.
+
+**Cause:** the engine reads the mode when it starts. Restarting only Gluetun
+does not recreate the engine supervisor state.
+
+**Fix:** recreate both services:
+
+```sh
+docker compose up -d
+```
+
+A temporary port loss while port forwarding stays `on` is different: the
+engine stops and waits for the next port instead of switching to no-port mode.
+
+## NAT-PMP renewal errors (`connection refused` / `i/o timeout`)
+
+**Symptom:** recurring lines in `docker compose logs gluetun` pointing at the
+VPN gateway's NAT-PMP responder:
+
+```text
+ERROR [port forwarding] adding port mapping: ... read udp
+10.2.0.2:x->10.2.0.1:5351: recvfrom: connection refused
+INFO  [firewall] removing allowed port <N>...
+INFO  [port forwarding] port forwarded is <N>   # seconds later
+```
+
+**Cause:** Gluetun refreshes the NAT-PMP mapping every 45 s for a 60 s lease
+for providers using NAT-PMP, and some gateways occasionally drop or refuse
+one renewal datagram. Builds without the refused-retry fix escalated a single
+refused datagram to a full teardown until the next successful negotiation.
+The `+pmp` hint in the error text is OpenVPN-specific and does not apply to
+WireGuard.
+
+**Fix:** run the Gluetun build with the refused-retry logic
+([gluetun #3464](https://github.com/passteque/gluetun/pull/3464), fixing
+[#3462](https://github.com/passteque/gluetun/issues/3462)); the digest
+pinned in `docker-compose.yml` includes it. Refused renewals are retried
+internally, so the announced port stays stable. Persistent `i/o timeout`
+outages recover on their own.
+
+**Check:**
+
+```sh
+docker compose logs gluetun | grep -iE "port forwarded|refused|timeout"
+docker compose exec acestream curl -s http://127.0.0.1:8001/v1/portforward
+```
+
+## Engine API answers 403 Forbidden
+
+**Symptom:** `/streams` or a stream URL through the engine answers `403`
+with a message like `Host not allowed; add it to OUTPACE_ALLOWED_HOSTS`.
+
+**Cause:** outpace 1.5.0 introduced a DNS-rebinding guard on the `Host`
+header. Access by IP address, `localhost`, a Docker service name or a
+`.local`/`.lan`/`.internal` name needs no change. A public DNS name,
+including a Tailscale MagicDNS name (`*.ts.net`) or a reverse proxy that
+forwards the client's `Host`, is refused unless it is listed.
+
+**Fix:** add the name to `OUTPACE_ALLOWED_HOSTS` in `.env` and recreate the
+container:
+
+```dotenv
+OUTPACE_ALLOWED_HOSTS=media.example.com,*.ts.net
+```
+
+```sh
+docker compose up -d acestream
+```
+
+`OUTPACE_HOST_CHECK=strict` drops the implicit single-label and `.local`
+rules; keep IPs, `localhost` and the desired names in
+`OUTPACE_ALLOWED_HOSTS` in that mode.
+
+## Stream does not play or the content id cannot be resolved
+
+**Symptom:** playback fails or stalls, and the acestream log shows a catalog or
+descriptor resolution failure.
+
+**Cause:** outpace is an independent reimplementation of the public
+AceStream live path. It resolves content ids through the signed catalog and
+targets public, unencrypted live streams; premium/account streams and some
+legacy or unusual transports are out of scope. A catalog outage or a stale
+content id also fails closed.
+
+**Check:**
+
+```sh
+docker compose exec acestream /opt/miniace-outpace/healthcheck.sh
+docker compose exec acestream curl -s \
+  'http://127.0.0.1:6878/server/api?method=get_version'
+docker compose logs acestream | grep -iE 'catalog|descriptor|resolution|error'
+```
+
+Test the id directly on the native route:
+
+```sh
+curl -v 'http://127.0.0.1:6878/streams/ace/cid:<content-id>.ts' -o /dev/null
+```
+
+The `/ace/getstream` route is the compatibility route. If the native route
+works but the compatibility URL does not, check `OUTPACE_ACE_COMPAT` (default
+on) and the selector format (`id=` / `infohash=`).
+
+## Audio normalization fails at startup
+
+**Cause:** `OUTPACE_HLS_AUDIO_NORMALIZE` or `OUTPACE_LIVE_AUDIO_NORMALIZE` is
+enabled but FFmpeg is not available in the stock `miniace-Outpace` image.
+
+**Fix:** set both switches to `false`/`0`, or build a custom image including
+FFmpeg with the required codecs and set `OUTPACE_FFMPEG_PATH`. See the
+upstream [live audio guide](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/docs/live-audio.md).
+
+## SRT startup failure
+
+**Cause:** `OUTPACE_SRT_BIND` is set on the official outpace release binary,
+which is built without the optional `srt` feature.
+
+**Fix:** leave `OUTPACE_SRT_*` unset, or build outpace with `--features srt`
+and use a custom image. The passphrase file must be a regular file owned by
+the daemon UID with no group/other permissions.
+
+## Old `ACESTREAM_*` tuning has no effect
+
+**Symptom:** changing `ACESTREAM_MAX_CONNECTIONS`, `ACESTREAM_CACHE_LIMIT_GB`,
+`ACESTREAM_UPLOAD_LIMIT`, slot-manager variables or `ACESTREAM_EXTRA_FLAGS`
+does nothing.
+
+**Cause:** miniace-Outpace runs outpace on every architecture. Those variables
+configured the official engine and are no longer read. The current knobs are
+`OUTPACE_*`; see
+[13 Outpace configuration](../10-19-getting-started/13-outpace-configuration.md).
+
+## Legacy playlist/IPFS endpoints return nothing
+
+**Symptom:** port 8080 is closed, `data/playlists/` is empty, and no
+`data/sources.json` is read; IPNS fetches fail.
+
+**Cause:** Kubo, IPFS/IPNS, `sync.py` and the playlist HTTP server were
+removed intentionally. Playlist management moved to an external project.
+
+**Fix:** point the external manager at the engine HTTP API; see
+[21 HTTP API](../20-29-operation/21-http-api.md) and
+[43 Migration](43-migration.md). Remove legacy `data/ipfs/`,
+`data/playlists/` and `data/sources.json` once migrated.
+
+## 16 KiB-page ARM kernels
+
+outpace does not embed the Android libraries that break some third-party ARM
+AceStream images on 16 KiB-page kernels, but upstream has not formally
+qualified that configuration. If the engine starts but playback fails on a
+16 KiB-page kernel, test the same stream on a 4 KiB-page host before filing
+a bug.
+
+## Streams fail from clients but work on the server
+
+**Cause:** the client must reach the engine port (`ACESTREAM_HTTP_PORT`,
+default 6878) on the same host, and Gluetun's firewall must allow it
+(`FIREWALL_INPUT_PORTS=6878`, set by Compose). A public DNS name may also be
+blocked by the Host guard.
+
+**Check:** open the stream URL from the client; verify the host is reachable
+and allowed. See [22 Clients](../20-29-operation/22-clients.md).
+
+## Container unhealthy
+
+The healthcheck probes outpace's `/healthz` through the engine's own
+healthcheck command. The container is unhealthy while the supervisor is
+waiting for the VPN or for a forwarded port; that is expected in
+port-forwarding mode before Gluetun announces a port. Check:
+
+```sh
+docker compose ps
+docker compose logs acestream
+docker compose exec acestream /opt/miniace-outpace/healthcheck.sh
+```
+
+## `docker compose pull` denied
+
+The GHCR package is public, so a denial usually means you are logged in to
+ghcr.io with an expired or insufficient token: run `docker logout ghcr.io`
+and retry, or build locally (`docker compose up -d --build`) to avoid the
+registry entirely.
+
+## Port already in use
+
+Change `ACESTREAM_HTTP_PORT` in `.env` and run `docker compose up -d`. The
+container port stays 6878 (or the port in `OUTPACE_BIND`), so nothing else
+needs editing. If you changed `OUTPACE_BIND` itself, update the Compose port
+mapping and healthcheck accordingly.
+
+## `gluetun.env` or `.env` rejected as invalid
+
+Docker Compose requires both files to exist when starting the stack. Copy
+both templates:
+
+```sh
+cp .env.example .env
+cp gluetun.env.example gluetun.env
+```
+
+Then configure `gluetun.env` following the
+[Gluetun provider wiki](https://github.com/qdm12/gluetun-wiki/tree/main/setup/providers).

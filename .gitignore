@@ -1,0 +1,19 @@
+# Environment
+.env
+
+# VPN configuration and credentials
+gluetun.env
+
+# WireGuard / OpenVPN configuration files (contain private keys)
+*.conf
+*.ovpn
+
+# Local-only folder: private configs that must never be published
+nopublish/
+
+# Data directory: runtime state, caches and playlists from older versions
+data/*
+
+# Python
+__pycache__/
+*.pyc
