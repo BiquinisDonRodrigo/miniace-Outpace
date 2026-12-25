@@ -57,11 +57,14 @@ In `off` mode, the log says the engine starts with inbound disabled:
 docker compose logs acestream | grep "inbound disabled"
 ```
 
-The engine reports healthy:
+The engine reports healthy and its startup configuration is valid:
 
 ```sh
+docker compose exec acestream /opt/miniace-outpace/outpace --version
 docker compose exec acestream /opt/miniace-outpace/healthcheck.sh
 docker compose exec acestream curl -fsS http://127.0.0.1:6878/healthz
+docker compose exec acestream sh -c \
+  'outpace config check --config "${OUTPACE_CONFIG:-$OUTPACE_DATA_DIR/outpace.toml}"'
 ```
 
 Listening sockets inside the shared network namespace (replace `<PORT>` with

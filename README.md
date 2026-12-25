@@ -63,8 +63,15 @@ IPTV client / external playlist manager
     binds it after the VPN is running;
   - no port forwarding (`VPN_PORT_FORWARDING=off`) → outpace runs
     outbound-only with inbound serving disabled and does not wait for a port.
-- Every operational outpace 1.5.1 environment setting is exposed in
+- Every operational outpace 1.6.0 environment setting is exposed in
   [.env.example](.env.example), grouped and documented.
+- Optional per-engine TOML settings at `data/acestream/outpace/outpace.toml`
+  (or `OUTPACE_CONFIG`), with `OUTPACE_*` variables taking precedence.
+- Runtime inspection and settings routes from outpace 1.6.0 (`/engine`,
+  `/properties`, `/events`, per-stream peers/pieces/log and broadcasts).
+  These routes are unauthenticated: see [Security notes](#security-notes).
+- Built-in network diagnostics (`iperf3`, `iftop`, `nload`, `mtr-tiny`,
+  `tcpdump`, `dig`, `ping`, `bmon`, `net-tools`, `iproute2`, `jq`).
 - No Python runtime, no Kubo, no IPFS/IPNS, no bundled playlist sync or HTTP
   playlist server.
 - Native images for x86_64, arm64 and armv7.
@@ -130,9 +137,20 @@ The Gluetun guide is
 
 Every `OUTPACE_*` variable in [.env.example](.env.example) has its own comment
 describing the effect, unit, default and accepted values. The file follows the
-upstream outpace 1.5.1 configuration reference; test-only variables are not
+upstream outpace 1.6.0 configuration reference; test-only variables are not
 included. Optional settings that must stay absent for engine defaults remain
 commented out.
+
+Outpace 1.6.0 also reads an optional TOML config file. Unless `OUTPACE_CONFIG`
+overrides it, the supervisor resolves `/acestream/outpace/outpace.toml`
+(`data/acestream/outpace/outpace.toml` on the host). Startup precedence is:
+built-in defaults, optional defaults file, TOML config file, `OUTPACE_*`
+environment variables from `.env`, then CLI `--set`. A missing TOML file is
+fine; an invalid one stops startup. Runtime changes made through
+`PATCH /properties` are lost on restart unless saved with
+`POST /properties/save`; explicit environment variables still win at the next
+start. Details and validation commands:
+[13 Outpace configuration](docs/10-19-getting-started/13-outpace-configuration.md).
 
 ## Gluetun and VPN providers
 
@@ -214,6 +232,7 @@ data/
 ├── gluetun/        # forwarded_port, static_port, port_forwarding, ip (runtime)
 └── acestream/
     └── outpace/
+        ├── outpace.toml    # optional engine TOML settings (operator-managed)
         ├── identity.seed   # outpace node identity
         ├── descriptors/    # optional catalog descriptor fallback
         └── cache/          # optional disk piece cache
@@ -231,8 +250,10 @@ docker compose pull
 docker compose up -d
 ```
 
-The engine identity, descriptor cache and optional disk cache persist in
-`data/acestream/`. With `VPN_PORT_FORWARDING=on`, Gluetun may rotate the port
+The engine identity, optional `outpace.toml`, descriptor cache and optional
+disk cache persist in `data/acestream/`. Runtime `/properties` changes live in
+memory unless saved to `outpace.toml`; environment variables in `.env` still
+take precedence on the next start. With `VPN_PORT_FORWARDING=on`, Gluetun may rotate the port
 on reconnect; the watcher detects it within `PORT_WATCH_INTERVAL_S` and
 restarts the engine so it rebinds. In `static` mode the port is fixed and only
 changes if you edit `gluetun.env` and recreate the stack. Maintenance guide:
@@ -245,9 +266,13 @@ changes if you edit `gluetun.env` and recreate the stack. Maintenance guide:
 
 - push to `main` → `latest` + `sha-<short>`
 - tag `vX.Y.Z` → `X.Y.Z` and `X.Y`
-- pull requests → build only (no push)
+- pull requests → validate, test and build only (no push)
 
-The manifest contains `linux/amd64`, `linux/arm64` and `linux/arm/v7`.
+CI runs `tests/integration/run.sh` (shell syntax, isolated Compose validation
+and supervisor tests with a mock Gluetun API), builds the multi-arch manifest
+and smoke-tests the amd64 image (`outpace --version`, tools, TOML validation
+and precedence). The manifest contains `linux/amd64`, `linux/arm64` and
+`linux/arm/v7`.
 To build locally instead of pulling:
 
 ```sh
@@ -286,6 +311,18 @@ Details: [53 CI/CD](docs/50-59-development/53-ci-cd.md).
 - **A stream does not play**: outpace targets public, unencrypted live
   streams. Check catalog/descriptor errors in the acestream log and try the id
   on `/streams/ace/cid:<id>.ts`.
+- **Startup fails while reading `outpace.toml`**: an invalid TOML file, an
+  unknown key or an unreadable path stops the engine. Validate from inside the
+  container with
+  `outpace config check --config "${OUTPACE_CONFIG:-$OUTPACE_DATA_DIR/outpace.toml}"`
+  (also pass the supervisor's mode overrides when checking a port-forwarding
+  mode) and inspect `outpace config show`.
+- **A config value seems ignored**: `OUTPACE_*` environment variables in
+  `.env` outrank `outpace.toml`. Use `outpace config show` to see the source
+  layer for each property.
+- **Network diagnostics**: the image bundles `ip`, `ss`, `netstat`, `ifconfig`,
+  `bmon`, `nload`, `iftop`, `iperf3`, `mtr`, `ping`, `tcpdump`, `dig`,
+  `nslookup` and `jq`; see [42 Diagnostics](docs/40-49-troubleshooting/42-diagnostics.md).
 
 More: [41 Common issues](docs/40-49-troubleshooting/41-common-issues.md) ·
 [42 Diagnostics](docs/40-49-troubleshooting/42-diagnostics.md).
@@ -299,6 +336,14 @@ More: [41 Common issues](docs/40-49-troubleshooting/41-common-issues.md) ·
   published to the host.
 - The engine port 6878 is published on the host without authentication;
   restrict it with a host firewall if you do not want it LAN-wide.
+- **outpace 1.6.0 lets any caller that can reach the HTTP API change engine
+  settings** (`PATCH /properties`) and persist them with
+  `POST /properties/save`, including opening listeners, disabling the `Host`
+  check, choosing the data directory or configuring a local FFmpeg path. Keep
+  the port behind a host firewall or an authenticating reverse proxy unless
+  every device that can reach it is trusted. Binding `OUTPACE_BIND` to
+  loopback would require a local proxy, since this stack publishes the API
+  through Gluetun to LAN clients.
 - `/streams` and per-stream status responses can list the IP address of every
   viewer (`client_list`). Anyone who can reach port 6878 can read these
   addresses.
@@ -439,7 +484,7 @@ applicable, including those protected by
 
 By running or using a miniace-Outpace container that includes outpace, you
 acknowledge and accept the
-[GNU Affero General Public License v3.0](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/LICENSE)
+[GNU Affero General Public License v3.0](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/LICENSE)
 insofar as it applies to outpace, and you must comply with its source-offer
 obligations when you redistribute the image. miniace-Outpace does not include
 the official closed-source AceStream engine.
@@ -552,7 +597,7 @@ scripts, and the repository documentation — is released under the
 | Component | Licence / terms |
 |---|---|
 | miniace-Outpace original code | [AGPL-3.0-or-later](LICENSE) |
-| [outpace](https://github.com/outpace-stream/outpace-engine) engine | [AGPL-3.0-or-later](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/LICENSE); static binary from the official 1.5.1 image, digest-pinned |
+| [outpace](https://github.com/outpace-stream/outpace-engine) engine | [AGPL-3.0-or-later](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/LICENSE); static binary from the official 1.6.0 image, digest-pinned |
 | [Gluetun](https://github.com/passteque/gluetun) | [MIT](https://github.com/passteque/gluetun/blob/master/LICENSE) |
 | `debian:bookworm-slim` base image and OS packages | Their respective licences |
 

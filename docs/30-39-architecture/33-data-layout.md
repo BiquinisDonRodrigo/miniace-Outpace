@@ -8,6 +8,7 @@ data/
 ├── gluetun/        # forwarded_port, static_port, port_forwarding, ip status files
 └── acestream/
     └── outpace/
+        ├── outpace.toml    # optional engine TOML settings (operator/API)
         ├── identity.seed   # outpace node identity
         ├── descriptors/    # optional catalog descriptor fallback
         └── cache/          # optional disk piece cache
@@ -16,6 +17,7 @@ data/
 | Path | Written by | Contents | Safe to delete |
 |---|---|---|---|
 | `gluetun/` | Gluetun + wrapper | `forwarded_port`, `static_port`, `port_forwarding`, `ip` | Yes (recreated) |
+| `acestream/outpace/outpace.toml` | Operator or `POST /properties/save` | Optional outpace 1.6+ TOML settings; read at engine startup | Yes, but loses custom settings |
 | `acestream/outpace/identity.seed` | outpace | Node identity | Not recommended |
 | `acestream/outpace/descriptors/` | outpace | Last good catalog descriptors for live content ids | Yes (rebuilt) |
 | `acestream/outpace/cache/` | outpace | Optional disk-mode piece cache and `.outpace-cache` sentinel | Yes (ephemeral) |
@@ -34,6 +36,12 @@ Notes:
 - `data/gluetun/static_port` is written by the wrapper in mode `static` with
   the fixed provider-assigned port; it is removed in modes `on` and `off`.
   See [32 P2P port forwarding](32-p2p-port-forwarding.md).
+- `acestream/outpace/outpace.toml` is the default engine config file when
+  `OUTPACE_CONFIG` is unset or empty. A missing file is fine; an invalid TOML
+  file stops startup. The path is resolved from `OUTPACE_DATA_DIR`; if you
+  point `OUTPACE_CONFIG` elsewhere inside the container, mount that path
+  persistently yourself. Explicit `OUTPACE_*` environment variables take
+  precedence over file values at startup.
 - The outpace cache is bounded per active stream by
   `OUTPACE_SEED_STORE_BYTES` and `OUTPACE_SEED_RETENTION_SECS`; see
   [13 Outpace configuration](../10-19-getting-started/13-outpace-configuration.md).

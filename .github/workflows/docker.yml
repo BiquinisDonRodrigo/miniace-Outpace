@@ -7,6 +7,11 @@ on:
   pull_request:
     paths:
       - "images/outpace/**"
+      - "docker-compose.yml"
+      - ".env.example"
+      - "gluetun.env.example"
+      - "gluetun/**"
+      - "tests/**"
       - ".github/workflows/docker.yml"
   workflow_dispatch:
 
@@ -30,13 +35,8 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
-      - name: Validate Compose and entrypoint scripts
-        run: |
-          bash -n images/outpace/entrypoint.sh images/outpace/outpace.sh images/outpace/healthcheck.sh
-          sh -n gluetun/entrypoint.sh
-          cp .env.example .env
-          cp gluetun.env.example gluetun.env
-          docker compose config --quiet
+      - name: Validate scripts, Compose and supervisor
+        run: bash tests/integration/run.sh
 
       - name: Log in to GHCR
         if: github.event_name != 'pull_request'
@@ -72,3 +72,15 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Build amd64 image for smoke tests
+        uses: docker/build-push-action@v6
+        with:
+          context: images/outpace
+          platforms: linux/amd64
+          load: true
+          tags: miniace-outpace:ci
+          cache-from: type=gha
+
+      - name: Smoke test engine image
+        run: bash tests/image-smoke.sh miniace-outpace:ci

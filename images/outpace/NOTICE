@@ -6,14 +6,16 @@ AceStream live path.
 
   Project:  https://github.com/outpace-stream/outpace-engine
   Author:   https://github.com/jamezrin
-  Version:  1.5.1
+  Version:  1.6.0
   Licence:  AGPL-3.0-or-later
-  Source:   https://github.com/outpace-stream/outpace-engine/tree/v1.5.1
+  Source:   https://github.com/outpace-stream/outpace-engine/tree/v1.6.0
 
 The outpace binary is unmodified and is copied from the official multi-arch
 image pinned in the Dockerfile. The licence text is installed at
 /usr/share/doc/outpace/LICENSE. The runtime base is Debian bookworm-slim with
-bash, ca-certificates, curl and iproute2 from Debian.
+bash, ca-certificates, curl, iproute2, net-tools, bmon, nload, iftop, iperf3,
+mtr-tiny, iputils-ping, tcpdump, dnsutils and jq from Debian under their
+respective licences.
 
 miniace-Outpace's own scripts in /opt/miniace-outpace are licensed under
 AGPL-3.0-or-later; see the project repository for details.

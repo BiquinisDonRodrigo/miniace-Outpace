@@ -53,7 +53,7 @@ Variables removed from `.env`:
 Optional `OUTPACE_*` tuning from older `.env` files should be checked against
 the new [.env.example](../../.env.example) and
 [13 Outpace configuration](../10-19-getting-started/13-outpace-configuration.md);
-the new template exposes all outpace 1.5.1 settings.
+the new template exposes all outpace 1.6.0 settings.
 
 ## 4. Recreate the stack
 
@@ -105,3 +105,34 @@ docker compose exec acestream /opt/miniace-outpace/healthcheck.sh
 
 If you change `VPN_PORT_FORWARDING` later, run `docker compose up -d` to
 recreate both services.
+
+## Upgrading from outpace 1.5.x to 1.6.0
+
+1. Back up `data/acestream/outpace/` (at least `identity.seed` and any
+   existing `outpace.toml`), plus private `.env` and `gluetun.env`.
+2. Check whether an `outpace.toml` already exists in the data directory. The
+   new engine reads it at startup; a missing file is fine, but an invalid or
+   unreadable one stops startup. The default path in this stack is
+   `/acestream/outpace/outpace.toml`.
+3. Review who can reach the published HTTP API. In 1.6.0 an unauthenticated
+   caller can also change settings with `PATCH /properties` and save them to
+   the config file. Keep port 6878 restricted to trusted devices or behind an
+   authenticating reverse proxy.
+4. Review the new variables in [.env.example](../../.env.example):
+   `OUTPACE_CONFIG`, `OUTPACE_DEFAULTS_FILE`, `OUTPACE_MEDIA_CORS_ORIGINS`,
+   `OUTPACE_ACE_TS_STARTUP_TIMEOUT_MS` and `OUTPACE_SKIP_REPEATS`. Existing
+   1.5.x variables remain valid; `OUTPACE_SESSION_BUFFER` above `1048576` now
+   fails startup, and private/CGNAT tracker addresses need
+   `OUTPACE_TRACKER_ALLOW_NON_GLOBAL=1` if you actually use them.
+5. Update and recreate:
+
+   ```sh
+   docker compose pull
+   docker compose up -d
+   docker compose exec acestream /opt/miniace-outpace/outpace --version
+   docker compose exec acestream /opt/miniace-outpace/healthcheck.sh
+   ```
+
+6. For a rollback, see [23 Maintenance](../20-29-operation/23-maintenance.md#rollback).
+   Move required TOML settings back to `.env` first, and delete broadcasts
+   before rolling back if you run them.

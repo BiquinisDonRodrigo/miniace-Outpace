@@ -1,11 +1,21 @@
 # 13 Outpace configuration
 
-All configuration lives in `.env` (Compose reads it automatically and passes
-it to the engine container) plus `gluetun.env` for VPN settings. Both files are
-gitignored; `.env.example` and `gluetun.env.example` are the tracked
-templates.
+VPN configuration lives in `gluetun.env`. Engine configuration has three
+sources:
 
-The engine is [outpace 1.5.1](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/docs/configuration.md).
+- `.env` (Compose reads it automatically and passes its variables to the
+  `acestream` container);
+- an optional TOML file, by default `data/acestream/outpace/outpace.toml`
+  (`/acestream/outpace/outpace.toml` in the container), or the path in
+  `OUTPACE_CONFIG` when set;
+- the unauthenticated runtime settings API for properties that support live
+  changes (`GET/PATCH /properties`, `POST /properties/save`,
+  `POST /engine/reload`).
+
+All files are gitignored; `.env.example` and `gluetun.env.example` are the
+tracked templates.
+
+The engine is [outpace 1.6.0](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/configuration.md).
 Every operational `OUTPACE_*` setting from that release is exposed in
 [.env.example](../../.env.example), with comments describing effect, units,
 default and accepted values. Test-only variables (`OUTPACE_TEST_*`,
@@ -13,35 +23,86 @@ default and accepted values. Test-only variables (`OUTPACE_TEST_*`,
 exposed. `OUTPACE_EXPERIMENTAL_ACE_COMPAT` is documented only as a deprecated
 fallback alias for `OUTPACE_ACE_COMPAT`.
 
-Settings are read once when the `outpace serve` process starts. Recreate the
-`acestream` container after changes:
+## Configuration layers and precedence
+
+At startup, outpace merges these layers from lowest to highest priority:
+
+1. built-in defaults;
+2. the optional distribution defaults file named by `OUTPACE_DEFAULTS_FILE`
+   (the upstream image's defaults file is not copied into this image);
+3. the TOML engine config file (`OUTPACE_CONFIG`, or the stack default
+   `/acestream/outpace/outpace.toml`);
+4. `OUTPACE_*` environment variables, including those from `.env`;
+5. `--set PATH=VALUE` CLI options (not used by the supervisor).
+
+An explicit environment variable therefore hides the same property in the
+config file. A missing config file is an empty layer; an unreadable, invalid
+or unknown-key TOML file stops startup and names the key and line. The
+supervisor passes `--config` to `outpace serve` using the same resolved path.
+
+Apply changes according to their source:
 
 ```sh
+# .env changes require recreating the container:
 docker compose up -d acestream
+
+# outpace.toml is read at process start; restart the container:
+docker compose restart acestream
+
+# Inspect the effective value and its source layer:
+docker compose exec acestream sh -c \
+  'outpace config show --config "${OUTPACE_CONFIG:-$OUTPACE_DATA_DIR/outpace.toml}"'
+
+# Validate the same configuration without starting the engine:
+docker compose exec acestream sh -c \
+  'outpace config check --config "${OUTPACE_CONFIG:-$OUTPACE_DATA_DIR/outpace.toml}"'
 ```
 
-There is no settings API. Boolean gates accept exactly `1`, `true`, `0` or
-`false`; `*_ALLOW_NON_GLOBAL*` switches enable only on the exact string `1`.
-A missing (commented) variable keeps the engine default; a present empty
-value can be a configuration error. The defaults below match outpace 1.5.1
-except where miniace-Outpace deliberately coordinates a value with Gluetun.
+When validating a specific port-forwarding mode, include the supervisor's
+integration overrides, for example in `off` mode:
+`OUTPACE_ENABLE_INBOUND=0 OUTPACE_ENABLE_PORT_MAPPING=0 outpace config check ...`.
+The live API can validate properties through `GET /properties` and
+`PATCH /properties`; changes over HTTP are lost on restart unless persisted
+with `POST /properties/save`. Because saved values go to the config file, an
+explicit variable in `.env` still wins after the next start. Some properties
+apply immediately, some to new sessions/requests, some on `POST /engine/reload`
+or `SIGHUP`, and some require a restart. `GET /properties` and
+`outpace config schema` expose each property's path and application mode.
+
+Boolean gates accept exactly `1`, `true`, `0` or `false`;
+`*_ALLOW_NON_GLOBAL*` switches enable only on the exact string `1`. A missing
+(commented) variable keeps the engine default; a present empty value can be a
+configuration error. The Default column in the outpace tables below lists
+upstream outpace 1.6.0 defaults; the miniace-Outpace integration table lists
+stack defaults. The tracked `.env.example` deliberately tunes some peer and store
+values for this stack (`OUTPACE_BIND=0.0.0.0:6878`,
+`OUTPACE_SEED_STORE_BYTES=1073741824`, `OUTPACE_SEED_RETENTION_SECS=0`,
+`OUTPACE_MAX_INBOUND=4096`, `OUTPACE_MAX_INBOUND_PER_STREAM=512`,
+`OUTPACE_MAX_ACTIVE_UPSTREAMS=256`, `OUTPACE_MAX_PARALLEL_CONNECT=64`,
+`OUTPACE_MAX_UNCHOKED=64`, `OUTPACE_MAX_PIECE_ADVANCE=1024` and
+`OUTPACE_MAX_REASM_PIECES_AHEAD=2048`); check `.env.example` for the values
+that are actually shipped.
 
 ## General and HTTP API
 
 | Variable | Default | Description |
 |---|---|---|
+| `OUTPACE_CONFIG` | `/acestream/outpace/outpace.toml` in this stack | Engine TOML config path. Unset or empty uses `$OUTPACE_DATA_DIR/outpace.toml`; a missing file is fine. |
+| `OUTPACE_DEFAULTS_FILE` | unset | Optional distribution defaults TOML ranked above built-in defaults and below `OUTPACE_CONFIG`; a configured missing file fails startup. |
 | `OUTPACE_DATA_DIR` | `/acestream/outpace` | Persistent identity/cache root. Keep this path with the bundled bind mount. |
-| `OUTPACE_BIND` | `0.0.0.0:6878` | HTTP API bind address. The API has no auth and exposes viewer IPs. Changing the port requires updating the Compose port mapping and healthcheck. |
+| `OUTPACE_BIND` | `0.0.0.0:6878` (upstream `127.0.0.1:6878`) | HTTP API bind address. The API has no auth, exposes viewer IPs and in 1.6.0 allows changing settings. Changing the port requires updating the Compose port mapping and healthcheck. |
 | `OUTPACE_RTMP_BIND` | `127.0.0.1:1935` | RTMP ingest bind address; loopback-only and not published by default. |
 | `OUTPACE_METRICS` | `0` | Serve Prometheus metrics at `GET /metrics` when enabled. |
 | `OUTPACE_SEED_DEBUG` | unset | Any value, including `0`, enables verbose `[seed-session]` diagnostics; leave unset to disable. |
 | `OUTPACE_ALLOWED_HOSTS` | unset | Extra `Host` names the API answers (exact, `*.suffix`, or `*`). Set it for public DNS or Tailscale MagicDNS names. |
 | `OUTPACE_HOST_CHECK` | `default` | `default` or `strict`; any other value fails startup. |
+| `OUTPACE_MEDIA_CORS_ORIGINS` | unset | Exact browser origins (max 16) allowed to read native media routes cross-origin; `GET`/`HEAD`/`OPTIONS` media only, never JSON or state-changing routes. |
 | `OUTPACE_ACE_COMPAT` | `1` | Ace HTTP compatibility subset (`/ace/getstream`, `/server/api`). |
 | `OUTPACE_COMPAT_ACESTREAM_SERVICES` | `0` | Enable `GET /search` and external stream-name index requests. |
 | `OUTPACE_ENABLE_CAST` | `0` | Enable `/cast/*` DLNA/UPnP renderer routes. |
 | `OUTPACE_MANAGED_HLS` | `0` | Relay HTTP(S) HLS origins through a bounded local relay. |
 | `OUTPACE_HLS_AS_TS` | `0` | Serve HLS origins from `/ace/getstream` as one MPEG-TS body. |
+| `OUTPACE_ACE_TS_STARTUP_TIMEOUT_MS` | `0` (disabled) | Direct `/ace/getstream` first-media deadline in ms (`0..600000`); expiry or EOF returns retryable HTTP `503` with `Retry-After: 1`. |
 | `OUTPACE_EXPERIMENTAL_ACE_COMPAT` | unset | Deprecated alias read only when `OUTPACE_ACE_COMPAT` is unset. |
 
 ## Cache, prebuffer and sessions
@@ -58,7 +119,8 @@ except where miniace-Outpace deliberately coordinates a value with Gluetun.
 | `OUTPACE_PREBUFFER_BYTES` | `134217728` | Hard startup queue byte ceiling (128 MiB). |
 | `OUTPACE_PREBUFFER_TIMEOUT_MS` | `15000` | Deadline after first media byte to reach the target duration. |
 | `OUTPACE_PREFETCH_PIECES` | unset | Exact pieces behind live edge to start at; unset derives from target/bitrate. |
-| `OUTPACE_SESSION_BUFFER` | `256` | Per-client fan-out channel depth; at least 1. |
+| `OUTPACE_SKIP_REPEATS` | `1` | Leave out live video the emitter sends a second time; `0` passes duplicates through. |
+| `OUTPACE_SESSION_BUFFER` | `256` | Per-client fan-out channel depth; `1..1048576` (values above `1048576` fail startup). |
 | `OUTPACE_MAX_SESSIONS` | `0` (unlimited) | Daemon-wide provider session cap; `0` or unset is unlimited. |
 
 ## P2P connectivity, inbound and seeding
@@ -119,7 +181,7 @@ mux/demux, native AAC encoding, MP2/MP3/AC3 decoding and pipe support.
 |---|---|---|
 | `OUTPACE_ACE_PEERS` | unset | Comma-separated bootstrap peer list for the live path. |
 | `OUTPACE_TRACKERS` | built-in public tracker | Trackers minted into fresh broadcast descriptors; setting it replaces the default list (max 64). |
-| `OUTPACE_TRACKER_ALLOW_NON_GLOBAL` | `0` | Exact `1` allows announcing to private/LAN/loopback trackers. |
+| `OUTPACE_TRACKER_ALLOW_NON_GLOBAL` | `0` | Exact `1` allows announcing to private/LAN/loopback/shared/reserved trackers and accepting the non-global peer addresses those trackers return (for example a private tracker on Tailscale `100.64.x.x`). |
 | `OUTPACE_ALLOW_NON_GLOBAL_TRANSPORT` | `0` | Exact `1` allows transport-descriptor fetches from private/LAN/loopback hosts; metadata/link-local stays blocked. |
 | `OUTPACE_CATALOG_HOSTS` | built-in four hosts | Ordered `host[:port]` catalog endpoints (max 8). |
 | `OUTPACE_DESCRIPTOR_FALLBACK_ENTRIES` | `64` | Live content ids keeping their last good catalog descriptor (0–512). |
@@ -165,7 +227,7 @@ mux/demux, native AAC encoding, MP2/MP3/AC3 decoding and pipe support.
 The official outpace release binary is built **without** the optional `srt`
 Cargo feature. Setting `OUTPACE_SRT_BIND` on that binary fails startup. To
 use SRT, build outpace with `--features srt` for native Linux and replace the
-binary in a custom image; see the upstream [SRT guide](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/docs/srt-ingest.md).
+binary in a custom image; see the upstream [SRT guide](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/srt-ingest.md).
 
 ## AceStream identity camouflage
 
@@ -190,6 +252,8 @@ binary in a custom image; see the upstream [SRT guide](https://github.com/outpac
 
 The supervisor sets or overrides these at engine launch:
 
+- `--config "$OUTPACE_CONFIG"` when set, otherwise
+  `--config "$OUTPACE_DATA_DIR/outpace.toml"`;
 - `OUTPACE_PEER_LISTEN=0.0.0.0:<port>` when `VPN_PORT_FORWARDING=on` (Gluetun-announced port) or `static` (fixed provider-assigned port);
 - `OUTPACE_ENABLE_INBOUND=0` and no port waiting when `VPN_PORT_FORWARDING=off`;
 - `OUTPACE_ENABLE_PORT_MAPPING=0` always (Gluetun owns NAT-PMP/UPnP).
@@ -202,7 +266,13 @@ Compose port mapping and healthcheck.
 
 ## Engine behavior
 
-- **No settings API.** Everything is configured through `OUTPACE_*`.
+- **Runtime settings API is unauthenticated.** `GET/PATCH /properties`,
+  `POST /properties/save` and `POST /engine/reload` are reachable by anyone
+  who can reach `OUTPACE_BIND`. Protect the published port accordingly.
+- **Startup settings converge on `.env`.** Explicit `OUTPACE_*` variables
+  override the TOML config file; save runtime changes with
+  `POST /properties/save` only if you accept that `.env` can still override
+  them on the next start.
 - **Upload-first by default.** `OUTPACE_ENABLE_INBOUND=1` and
   `OUTPACE_ENABLE_SEEDING=1` make outpace a full P2P participant; with
   `VPN_PORT_FORWARDING=off` inbound serving is forced off.
@@ -212,10 +282,12 @@ Compose port mapping and healthcheck.
   is always disabled.
 
 Upstream references:
-[configuration](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/docs/configuration.md),
-[live audio](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/docs/live-audio.md),
-[timeshift](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/docs/timeshift.md),
-[SRT](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/docs/srt-ingest.md),
-[private peer mode](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/docs/private-peer-mode.md),
-[support operation](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/docs/support-operation.md),
-[native API](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/docs/native-api.md).
+[configuration](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/configuration.md),
+[properties wiki](https://github.com/outpace-stream/outpace-engine/wiki/Properties),
+[property reference](https://github.com/outpace-stream/outpace-engine/wiki/Property-Reference),
+[live audio](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/live-audio.md),
+[timeshift](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/timeshift.md),
+[SRT](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/srt-ingest.md),
+[private peer mode](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/private-peer-mode.md),
+[support operation](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/support-operation.md),
+[native API](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/native-api.md).

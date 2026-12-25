@@ -33,9 +33,12 @@ manually assigned fixed port such as AirVPN; otherwise leave it `off`.
 
 ### Configure outpace (optional)
 
-`.env` carries every outpace 1.5.1 setting with documented defaults. You can
-normally leave it unchanged; see
-[13 Outpace configuration](13-outpace-configuration.md) for tuning.
+`.env` carries every outpace 1.6.0 environment setting with documented
+defaults. You can normally leave it unchanged; see
+[13 Outpace configuration](13-outpace-configuration.md) for tuning. An
+optional TOML config file can live at
+`data/acestream/outpace/outpace.toml`; environment variables in `.env` take
+precedence over it. Leave the file absent for engine defaults.
 
 ## 3. Start the stack
 
@@ -67,8 +70,10 @@ docker compose pull
 docker compose up -d
 ```
 
-The outpace identity, descriptor cache and optional disk cache live in
-`data/acestream/` (bind mounts) and survive recreates.
+The outpace identity, optional `outpace.toml`, descriptor cache and optional
+disk cache live in `data/acestream/` (bind mounts) and survive recreates.
+Runtime `/properties` changes are kept only in memory unless saved with
+`POST /properties/save`.
 
 The same `latest` tag is published for amd64, arm64 and armv7; Docker picks
 the matching manifest for the host.

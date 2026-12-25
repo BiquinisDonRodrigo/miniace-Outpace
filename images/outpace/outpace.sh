@@ -37,6 +37,10 @@ OUTPACE_BIND="${OUTPACE_BIND:-0.0.0.0:6878}"
 OUTPACE_DATA_DIR="${OUTPACE_DATA_DIR:-/acestream/outpace}"
 OUTPACE_CACHE_TYPE="${OUTPACE_CACHE_TYPE:-memory}"
 OUTPACE_CACHE_DIR="${OUTPACE_CACHE_DIR:-$OUTPACE_DATA_DIR/cache}"
+# OUTPACE_CONFIG follows outpace's own contract: unset or empty selects a
+# default path. The stack's default lives in the persistent data volume so a
+# file edited there survives container recreation.
+OUTPACE_CONFIG_PATH="${OUTPACE_CONFIG:-$OUTPACE_DATA_DIR/outpace.toml}"
 
 # Check before spawning either background loop. Canonical decimal integers
 # avoid Bash's octal interpretation and arithmetic expansion of user input.
@@ -159,31 +163,67 @@ read_port_forwarding_mode() {
   esac
 }
 
+# True when PID still belongs to this supervisor's outpace binary. Read
+# cmdline as a NUL-delimited array with Bash builtins to avoid spawning a
+# helper per process. Errors are silenced: PIDs can vanish between the glob
+# and the read.
+cmdline_is_outpace() {
+  local pid=$1
+  local -a argv=()
+  [[ -r "/proc/$pid/cmdline" ]] || return 1
+  mapfile -d '' -t argv < "/proc/$pid/cmdline" 2>/dev/null || return 1
+  # The real ELF binary appears as "<bin> serve ..."; a test double invoked
+  # through a shebang appears as "<interpreter> <bin> serve ...".
+  if (( ${#argv[@]} >= 2 )) &&
+     [[ "${argv[0]}" == "$OUTPACE_BIN" && "${argv[1]}" == "serve" ]]; then
+    return 0
+  fi
+  if (( ${#argv[@]} >= 3 )) &&
+     [[ "${argv[1]}" == "$OUTPACE_BIN" && "${argv[2]}" == "serve" ]]; then
+    return 0
+  fi
+  return 1
+}
+
 # PIDs of running outpace processes, found through /proc because the image
-# ships no ps/pgrep. stderr is silenced before opening $d/cmdline: PIDs can
-# vanish between the glob and the read.
+# ships no ps/pgrep.
 outpace_pids() {
   local d pid
   for d in /proc/[0-9]*; do
     [[ -r "$d/cmdline" ]] || continue
     pid=${d#/proc/}
-    case "$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null)" in
-      *"/opt/miniace-outpace/outpace serve"*) printf '%s\n' "$pid" ;;
-    esac
+    if cmdline_is_outpace "$pid"; then
+      printf '%s\n' "$pid"
+    fi
   done
 }
 
+# Stop only the processes present when this call started. A concurrent
+# supervisor respawn must not be mistaken for a surviving old process while
+# waiting for shutdown.
 stop_engine() {
-  local pid i
-  for pid in $(outpace_pids); do
+  local pid i remaining
+  local -a pids=()
+  mapfile -t pids < <(outpace_pids)
+  (( ${#pids[@]} )) || return 0
+  for pid in "${pids[@]}"; do
     kill -TERM "$pid" 2>/dev/null || true
   done
   for (( i=0; i<10; i++ )); do
-    [[ -z "$(outpace_pids)" ]] && return 0
+    remaining=0
+    for pid in "${pids[@]}"; do
+      if cmdline_is_outpace "$pid"; then
+        remaining=1
+        break
+      fi
+    done
+    (( remaining )) || return 0
     sleep 1
   done
-  for pid in $(outpace_pids); do
-    kill -KILL "$pid" 2>/dev/null || true
+  for pid in "${pids[@]}"; do
+    if cmdline_is_outpace "$pid"; then
+      kill -KILL "$pid" 2>/dev/null || true
+    fi
   done
 }
 
@@ -200,9 +240,9 @@ sweep_engine_leftovers() {
   done
 }
 
-# Spawn outpace as the supervisor's background child. All OUTPACE_* settings
-# come from the container environment (.env); the integration overrides only
-# what Gluetun owns:
+# Spawn outpace as the supervisor's background child. Startup settings come
+# from the container environment (.env), the TOML config file at
+# $OUTPACE_CONFIG_PATH and the integration overrides for what Gluetun owns:
 #   - port-forwarding mode: bind the forwarded/static P2P port, otherwise
 #     disable inbound serving so no unforwarded listener is exposed;
 #   - port mapping: Gluetun owns NAT-PMP/UPnP, so outpace never maps ports.
@@ -214,14 +254,14 @@ start_outpace() {
       OUTPACE_DATA_DIR="$OUTPACE_DATA_DIR" \
       OUTPACE_PEER_LISTEN="0.0.0.0:${p2p}" \
       OUTPACE_ENABLE_PORT_MAPPING=0 \
-      "$OUTPACE_BIN" serve 2>&1 &
+      "$OUTPACE_BIN" serve --config "$OUTPACE_CONFIG_PATH" 2>&1 &
       ;;
     *)
       OUTPACE_BIND="$OUTPACE_BIND" \
       OUTPACE_DATA_DIR="$OUTPACE_DATA_DIR" \
       OUTPACE_ENABLE_INBOUND=0 \
       OUTPACE_ENABLE_PORT_MAPPING=0 \
-      "$OUTPACE_BIN" serve 2>&1 &
+      "$OUTPACE_BIN" serve --config "$OUTPACE_CONFIG_PATH" 2>&1 &
       ;;
   esac
 }
@@ -362,9 +402,9 @@ start_engine() {
 # When the port changes or disappears, stop the engine so the supervisor
 # respawns it bound to the current port. Mode off never enters this path.
 port_watch_loop() {
+  local mode next_port active_port current_active
   while true; do
     sleep "$PORT_WATCH_INTERVAL_S"
-    local mode next_port active_port
     mode=$(read_port_forwarding_mode) || continue
     [[ "$mode" == on || "$mode" == static ]] || continue
     next_port=$(current_forwarded_port "$mode")
@@ -381,7 +421,14 @@ port_watch_loop() {
         echo "engine: forwarded port changed ($active_port -> $next_port); restarting engine to rebind" >&2
       fi
       stop_engine
-      rm -f "$ACTIVE_P2P_PORT_FILE" 2>/dev/null || true
+      # The supervisor may already have respawned the engine on the new port;
+      # only clear the record if it still refers to the port we just stopped.
+      if [[ -r "$ACTIVE_P2P_PORT_FILE" ]]; then
+        current_active=$(<"$ACTIVE_P2P_PORT_FILE")
+        if [[ "$current_active" == "$active_port" ]]; then
+          rm -f "$ACTIVE_P2P_PORT_FILE" 2>/dev/null || true
+        fi
+      fi
     fi
   done
 }
@@ -395,7 +442,7 @@ engine_init() {
   # Start each container run with a clean view of Gluetun: stale status files
   # from a previous run must never start the engine or unlock the fallback.
   rm -f "$GLUETUN_API_SEEN_FILE" "$GLUETUN_P2P_PORT_FILE" "$ACTIVE_P2P_PORT_FILE" 2>/dev/null || true
-  echo "engine: outpace data dir $OUTPACE_DATA_DIR (cache=$OUTPACE_CACHE_TYPE)"
+  echo "engine: outpace data dir $OUTPACE_DATA_DIR (cache=$OUTPACE_CACHE_TYPE, config=$OUTPACE_CONFIG_PATH)"
   if ! curl -fsS --max-time 2 "$GLUETUN_CONTROL_BASE/v1/vpn/status" >/dev/null 2>&1; then
     echo "engine: WARNING: Gluetun control server ($GLUETUN_CONTROL_BASE) is not reachable yet; the engine will wait for the VPN" >&2
   fi

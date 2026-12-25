@@ -43,9 +43,11 @@ services:
   # outpace engine + Gluetun/VPN port supervision.
   # The only custom image in the stack; shares gluetun's network namespace so
   # the engine egresses through the VPN and binds the forwarded P2P port when
-  # the provider supports port forwarding. All OUTPACE_* settings come from
-  # .env (see .env.example); the supervisor only coordinates the Gluetun-owned
-  # pieces (inbound mode, peer listener and port mapping).
+  # the provider supports port forwarding. Startup settings come from .env
+  # (see .env.example) and optional data/acestream/outpace/outpace.toml; the
+  # supervisor only coordinates the Gluetun-owned pieces (inbound mode, peer
+  # listener and port mapping). Runtime /properties changes are unauthenticated:
+  # restrict host port 6878 (ACESTREAM_HTTP_PORT) if the API is not trusted.
   # The image is built for linux/amd64, linux/arm64 and linux/arm/v7.
   acestream:
     build:

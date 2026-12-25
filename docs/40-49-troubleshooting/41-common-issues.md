@@ -218,7 +218,7 @@ enabled but FFmpeg is not available in the stock `miniace-Outpace` image.
 
 **Fix:** set both switches to `false`/`0`, or build a custom image including
 FFmpeg with the required codecs and set `OUTPACE_FFMPEG_PATH`. See the
-upstream [live audio guide](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/docs/live-audio.md).
+upstream [live audio guide](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/live-audio.md).
 
 ## SRT startup failure
 
@@ -228,6 +228,108 @@ which is built without the optional `srt` feature.
 **Fix:** leave `OUTPACE_SRT_*` unset, or build outpace with `--features srt`
 and use a custom image. The passphrase file must be a regular file owned by
 the daemon UID with no group/other permissions.
+
+## Startup fails while reading `outpace.toml`
+
+**Symptom:** the acestream container exits or logs an outpace error naming a
+TOML key and line, or `cannot read config file ...`, and `/healthz` never
+becomes healthy.
+
+**Cause:** outpace 1.6.0 reads the TOML file named by `OUTPACE_CONFIG`; when
+that is unset or empty, the stack default is
+`/acestream/outpace/outpace.toml`. A missing file is fine, but an unreadable,
+invalid TOML file, unknown key, wrongly typed value or config over
+`4 MiB` stops startup.
+
+**Check:** validate with the same path and environment outpace uses:
+
+```sh
+docker compose logs acestream | tail -n 80
+docker compose exec acestream sh -c \
+  'outpace config check --config "${OUTPACE_CONFIG:-$OUTPACE_DATA_DIR/outpace.toml}"'
+```
+
+When checking a port-forwarding mode, include the supervisor overrides
+(`OUTPACE_ENABLE_INBOUND`, `OUTPACE_PEER_LISTEN`, `OUTPACE_ENABLE_PORT_MAPPING`)
+if your configuration depends on them. Fix the reported line/key in
+`data/acestream/outpace/outpace.toml` or set `OUTPACE_CONFIG` to a readable
+file; removing the file restores defaults, and recreating the container
+restarts the engine.
+
+## A TOML or saved setting seems ignored
+
+**Cause:** startup layers have a strict precedence: built-in defaults,
+`OUTPACE_DEFAULTS_FILE`, the TOML config file, `OUTPACE_*` environment
+variables from `.env` and `--set`. An explicit variable in `.env` hides the
+same property in `outpace.toml`; a saved runtime value written to the file
+still loses to the environment on the next start.
+
+**Check:** ask outpace which layer supplied each value:
+
+```sh
+docker compose exec acestream sh -c \
+  'outpace config show --config "${OUTPACE_CONFIG:-$OUTPACE_DATA_DIR/outpace.toml}"'
+```
+
+**Fix:** remove or adjust the conflicting variable in `.env` and recreate the
+container, or edit the TOML file and restart it, according to the source layer
+shown by `config show`.
+
+## Runtime settings changes disappear after restart
+
+**Cause:** `PATCH /properties` changes live process state only. Outpace 1.6.0
+discards HTTP changes when the process restarts unless they are saved with
+`POST /properties/save`, which writes the engine config file.
+
+**Fix:** save with `POST /properties/save` before restarting, or put the
+setting in `.env`/`outpace.toml`. Remember that explicit `.env` variables still
+override saved TOML values. The API is unauthenticated, so also restrict who
+can reach the published port.
+
+## Startup rejects `OUTPACE_SESSION_BUFFER`
+
+**Cause:** outpace 1.6.0 rejects values above `1048576` (and values below `1`)
+instead of clamping them.
+
+**Fix:** set `OUTPACE_SESSION_BUFFER` in `.env`/`outpace.toml` to an integer
+within `1..1048576` or unset it to use the default `256`, then recreate the
+container.
+
+## Direct `/ace/getstream` returns 503
+
+**Cause:** `OUTPACE_ACE_TS_STARTUP_TIMEOUT_MS` is enabled and no media arrived
+within the configured first-media deadline, or the upstream ended before
+output. The response is retryable (`503` with `Retry-After: 1`).
+
+**Fix:** verify the stream and network are healthy, retry playback, or leave
+`OUTPACE_ACE_TS_STARTUP_TIMEOUT_MS=0` (the default) to disable the deadline.
+
+## Private tracker or Tailscale peers are ignored
+
+**Cause:** outpace 1.6.0 ignores non-global private/CGNAT/reserved addresses
+returned by trackers and peers unless the operator explicitly opts in. A
+private tracker or shared address such as Tailscale `100.64.x.x` needs the
+opt-in, as did private tracker addresses in earlier releases.
+
+**Fix:** only for controlled/trusted networks, set:
+
+```dotenv
+OUTPACE_TRACKER_ALLOW_NON_GLOBAL=1
+```
+
+Then recreate the container. Do not enable it on a public deployment.
+
+## Anyone on the network can change engine settings
+
+**Symptom/Cause:** outpace 1.6.0 adds `PATCH /properties` and
+`POST /properties/save`. The HTTP API has no authentication, and this stack
+publishes port 6878 through Gluetun; anyone who can reach it can change
+settings, including listeners, the Host check or the configured FFmpeg path.
+
+**Fix:** restrict port 6878 with a host firewall or put an authenticating
+reverse proxy in front of it, unless every device that can reach the port is
+trusted. Check the effective configuration with `GET /properties` or
+`outpace config show`.
 
 ## Old `ACESTREAM_*` tuning has no effect
 

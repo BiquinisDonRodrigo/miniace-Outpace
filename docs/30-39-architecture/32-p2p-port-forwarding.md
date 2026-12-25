@@ -96,8 +96,13 @@ healthcheck against `OUTPACE_BIND`, polled for up to 60 seconds.
   holding the P2P port and wedge fresh starts).
 - Crashes back off exponentially (3 → 60 s); restarts caused by a port
   rotation or static-port change respawn immediately.
-- There is no settings API or post-start settings sync: outpace reads its
-  configuration from the environment once, at process start.
+- Startup configuration comes from the environment, the TOML file passed with
+  `--config` and these integration overrides. Outpace 1.6.0 also exposes an
+  unauthenticated runtime settings API; the supervisor does not call it. Mode,
+  peer listener, inbound and port-mapping overrides are reapplied on every
+  restart and a `POST /engine/reload` or `PATCH /properties` can change
+  reloadable/live properties while the process runs. Protect the API port;
+  explicit `.env` values still win on the next start.
 
 ## Rotation watcher
 

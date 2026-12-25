@@ -2,6 +2,20 @@
 
 ## Update
 
+Before updating, record the current image and back up configuration:
+
+```sh
+docker compose images
+docker image inspect ghcr.io/biquinisdonrodrigo/miniace-outpace:latest \
+  --format '{{.Id}}' > /tmp/miniace-previous-image.txt
+install -d /tmp/miniace-config-backup
+cp -a .env gluetun.env /tmp/miniace-config-backup/   # if present
+cp -a data/acestream/outpace/outpace.toml /tmp/miniace-config-backup/  # if present
+```
+
+The active configuration files and engine data live under `data/acestream/`.
+With the prebuilt image:
+
 ```sh
 docker compose pull
 docker compose up -d
@@ -10,13 +24,51 @@ docker compose up -d
 To build the `acestream` image locally instead:
 
 ```sh
-docker compose up -d --build --pull
+docker compose build --pull acestream
+docker compose up -d
 ```
 
-`data/` (engine identity, descriptor cache, optional disk cache and Gluetun
-state) is untouched by updates. The old `data/ipfs/`, `data/playlists/` and
-`data/sources.json` from previous versions are no longer used; see
-[43 Migration](../40-49-troubleshooting/43-migration.md).
+After either path, verify the engine version, health and startup configuration:
+
+```sh
+docker compose exec acestream /opt/miniace-outpace/outpace --version
+docker compose exec acestream /opt/miniace-outpace/healthcheck.sh
+docker compose exec acestream curl -fsS http://127.0.0.1:6878/healthz
+docker compose logs --tail=100 gluetun acestream
+docker compose exec acestream sh -c \
+  'outpace config check --config "${OUTPACE_CONFIG:-$OUTPACE_DATA_DIR/outpace.toml}"'
+```
+
+Then check playback and the port-forwarding mode.
+
+`data/` (engine identity, optional `outpace.toml`, descriptor cache, optional
+disk cache and Gluetun state) is untouched by updates. The old `data/ipfs/`,
+`data/playlists/` and `data/sources.json` from previous versions are no longer
+used; see [43 Migration](../40-49-troubleshooting/43-migration.md).
+
+### Rollback
+
+Use the previous image ID or the previous repository revision when rolling
+back, then recreate both services:
+
+```sh
+docker tag "$(cat /tmp/miniace-previous-image.txt)" miniace-outpace:rollback
+# point docker-compose.yml's acestream image at miniace-outpace:rollback
+# (or check out the previous revision and build), then:
+docker compose up -d --force-recreate
+```
+
+When rolling back from outpace 1.6.0 to 1.5.1:
+
+- 1.5.1 ignores `outpace.toml` and does not accept `--set`; move any required
+  TOML settings back to `OUTPACE_*` variables in `.env` first;
+- settings changed or saved through the 1.6.0 `/properties` API stop applying;
+- the 1.6.0-only routes return `404` and new variables are ignored;
+- if you run broadcasts, stop and delete each one (`DELETE /broadcast/<name>`)
+  before rolling back and create fresh broadcasts afterwards, following the
+  upstream [deployment and rollback guide](https://github.com/outpace-stream/outpace-engine/wiki/Deployment#upgrades-and-rollback);
+- keep the backed-up `outpace.toml` for a later upgrade, but do not expect
+  1.5.1 to validate or read it.
 
 ## Logs
 
@@ -48,13 +100,15 @@ Only user data matters:
 
 | Path | Why |
 |---|---|
+| `data/acestream/outpace/outpace.toml` | Optional operator/API-managed engine TOML settings; back it up if you rely on it. |
 | `data/acestream/outpace/identity.seed` | outpace node identity (not in git). |
 | `data/acestream/outpace/descriptors/` | Optional catalog descriptor fallback cache; rebuilt on demand. |
 | `data/acestream/outpace/cache/` | Ephemeral disk cache when enabled; rebuilt on demand. |
 | `data/gluetun/` | Runtime Gluetun state and mode flag; recreated automatically. |
 
-Configuration backups: keep `gluetun.env` (contains credentials) and `.env`
-private; both are gitignored.
+Configuration backups: keep `gluetun.env` (contains credentials), `.env` and
+any `data/acestream/outpace/outpace.toml` private; `.env` and
+`gluetun.env` are gitignored.
 
 ## Cache
 

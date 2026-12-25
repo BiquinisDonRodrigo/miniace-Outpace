@@ -20,16 +20,52 @@ own schedule.
 | Native HLS | `http://<HOST>:6878/streams/ace/cid:<content-id>.m3u8` |
 | Active streams | `http://<HOST>:6878/streams` |
 | Stream status | `http://<HOST>:6878/streams/ace/<id>/status` |
+| Start a stream without a viewer | `POST http://<HOST>:6878/streams/ace/<id>` |
+| Stream peers / piece window / event log | `http://<HOST>:6878/streams/ace/<id>/peers`, `/pieces`, `/log` |
+| Engine summary | `http://<HOST>:6878/engine` |
+| Event feed | `http://<HOST>:6878/events` |
+| Broadcasts | `http://<HOST>:6878/broadcasts` |
+| Broadcast peers | `http://<HOST>:6878/broadcast/<name>/peers` |
+| Support streams | `http://<HOST>:6878/support` |
+| Read runtime properties | `http://<HOST>:6878/properties` (`GET`) |
+| Change runtime properties | `http://<HOST>:6878/properties` (`PATCH`) |
+| Persist properties to `outpace.toml` | `http://<HOST>:6878/properties/save` (`POST`) |
+| Reload reloadable settings | `http://<HOST>:6878/engine/reload` (`POST`, or `SIGHUP`) |
 | Version compatibility route | `http://<HOST>:6878/server/api?method=get_version` |
 
 The `/ace/` and `/server/` routes are provided by the Ace compatibility
 subset, controlled by `OUTPACE_ACE_COMPAT` (default on). The native `/streams`
-routes remain available. Full native route documentation is upstream:
-[native-api.md](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/docs/native-api.md).
+routes remain available.
+
+Routes added in outpace 1.6.0:
+
+- `GET /engine`, `/events`, `/broadcasts`, `/streams/ace/<id>/peers`,
+  `/pieces`, `/log` and `GET /support` are read-only and never start a stream.
+- `POST /streams/ace/<id>` starts a stream without a viewer and keeps it for
+  60 seconds (for example to warm it up before casting).
+- `GET /properties` reads effective settings, `PATCH /properties` changes
+  them, `POST /properties/save` writes them to the engine config file and
+  `POST /engine/reload` applies reloadable settings such as listeners, port
+  mapping and declared pull/support sources. The property API reports which
+  changes apply now, to new sessions/requests, on reload or after restart.
+
+Full native route documentation is upstream:
+[native-api.md](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/native-api.md),
+[event feed](https://github.com/outpace-stream/outpace-engine/wiki/Event-Feed)
+and [properties](https://github.com/outpace-stream/outpace-engine/wiki/Properties).
+
+## CORS and the Host guard
+
+`OUTPACE_MEDIA_CORS_ORIGINS` allows up to 16 exact browser origins to read
+native media routes cross-origin. It applies only to `GET`/`HEAD` (and matching
+`OPTIONS` preflight) of `/streams/<network>/<file>`, `/streams/<network>/<id>/seg/...`,
+`/vod/...` and `/origin-hls/<token>/...`; never to JSON, state-changing,
+`/origin-hls/<token>/cmd` or compatibility routes. The Host guard below is
+separate.
 
 ## Host header guard
 
-outpace 1.5+ validates the HTTP `Host` header to prevent DNS rebinding. IP
+outpace 1.5 and later validate the HTTP `Host` header to prevent DNS rebinding. IP
 addresses, `localhost`, `*.localhost`, Docker single-label names and
 `.local`/`.lan`/`.internal`/`.home.arpa`/`.localdomain` names pass by default.
 A public DNS name, Tailscale MagicDNS name (`*.ts.net`) or reverse-proxy host
@@ -45,6 +81,12 @@ OUTPACE_HOST_CHECK=strict
 ## Security
 
 - The API has no authentication.
+- **Anyone who can reach the API can read and change engine settings in
+  outpace 1.6.0 and save them for the next start** (`PATCH /properties`,
+  `POST /properties/save`). This can open listeners, disable the Host check,
+  choose the data directory or configure a local FFmpeg path. Keep the port
+  behind a host firewall or an authenticating reverse proxy unless every
+  device that can reach it is trusted.
 - `/streams` and per-stream status can reveal viewer IP addresses
   (`client_list`).
 - Restrict port 6878 with a host firewall or reverse proxy if it should not be
@@ -52,3 +94,6 @@ OUTPACE_HOST_CHECK=strict
 - Gluetun's `FIREWALL_INPUT_PORTS=6878` allows LAN clients to reach the
   published port; container port remapping in `.env` does not change that
   value.
+- Web pages on other origins are refused for cross-site state-changing
+  support start/stop requests; this is separate from the CORS setting and from
+  the unauthenticated direct API access above.

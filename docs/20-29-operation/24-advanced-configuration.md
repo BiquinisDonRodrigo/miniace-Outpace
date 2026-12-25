@@ -1,10 +1,72 @@
 # 24 Advanced configuration
 
-Most outpace features are configured directly through `OUTPACE_*` variables in
-`.env`; the full reference is
+Most outpace features are configured through `OUTPACE_*` variables in `.env`
+and/or the optional persistent TOML file; the full reference is
 [13 Outpace configuration](../10-19-getting-started/13-outpace-configuration.md)
 and [.env.example](../../.env.example). This page highlights the features with
 extra operational caveats.
+
+## TOML file and runtime properties
+
+The supervisor resolves an unset/empty `OUTPACE_CONFIG` to
+`/acestream/outpace/outpace.toml` (host path
+`data/acestream/outpace/outpace.toml`). For example:
+
+```toml
+[http]
+media_cors_origins = ["https://player.example"]
+
+[compat]
+ts_startup_timeout_ms = 10000
+
+[stream]
+skip_repeats = true
+session_buffer = 512
+
+[stream.hls]
+window_segments = 10
+```
+
+Missing files are fine, but invalid TOML, unknown keys or wrongly typed values
+stop startup. Environment variables in `.env` override the file. Validate and
+inspect the merged configuration without starting the engine:
+
+```sh
+docker compose exec acestream sh -c \
+  'outpace config check --config "${OUTPACE_CONFIG:-$OUTPACE_DATA_DIR/outpace.toml}"'
+
+docker compose exec acestream sh -c \
+  'outpace config show --config "${OUTPACE_CONFIG:-$OUTPACE_DATA_DIR/outpace.toml}"'
+```
+
+At runtime, `GET /properties` lists properties and their sources,
+`PATCH /properties` changes them, `POST /properties/save` writes them to the
+config file, and `POST /engine/reload` (or `SIGHUP`) applies reloadable changes
+such as listener addresses, port mapping and declared pull/support sources.
+Some properties apply immediately, some to new sessions/requests and some only
+after a restart; the property schema/API reports the mode. Changes made over
+HTTP are discarded on restart unless saved. Saving writes to the TOML file, so
+explicit `.env` variables still win on the next start. **The API is
+unauthenticated**: anyone reaching the published port can change and persist
+settings; protect it with a host firewall or an authenticating reverse proxy.
+
+## Direct TS startup deadline
+
+`OUTPACE_ACE_TS_STARTUP_TIMEOUT_MS` (default `0`, disabled; range
+`0..600000` ms) puts a first-media deadline on direct raw live TS requests to
+`/ace/getstream`. On timeout or EOF, the route returns a retryable HTTP `503`
+with `Retry-After: 1` instead of an open response with no data. See
+[the upstream guide](https://github.com/outpace-stream/outpace-engine/wiki/Playing-Streams#direct-ts-startup).
+
+## Repeats and CORS
+
+`OUTPACE_SKIP_REPEATS` (default `1`) drops exact copies of recently sent live
+video after broadcaster stalls; set `0` to pass repeated scenes through.
+
+`OUTPACE_MEDIA_CORS_ORIGINS` lists up to 16 exact browser origins allowed to
+read native media routes cross-origin. It applies only to media
+`GET`/`HEAD`/`OPTIONS`, never to JSON or state-changing routes. The separate
+`Host` guard still applies; public names still need `OUTPACE_ALLOWED_HOSTS`.
 
 ## VPN providers and port forwarding
 
@@ -41,7 +103,7 @@ OUTPACE_PRIVATE_PEERS=192.0.2.10:8621,192.0.2.20:8621
 This disables public discovery and advertising. Optional local descriptor
 aliases go in `OUTPACE_PRIVATE_DESCRIPTORS`. In private mode the catalog,
 resolver relay and broadcast catalog registration are disabled; see the
-[upstream guide](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/docs/private-peer-mode.md).
+[upstream guide](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/private-peer-mode.md).
 
 ## SOCKS5 proxy
 
@@ -57,7 +119,7 @@ endpoint is never logged with credentials.
 `OUTPACE_HISTORY_SECONDS` enables bounded in-memory replay for native HLS and
 eligible managed TS origins. Budgets are controlled by
 `OUTPACE_HISTORY_BYTES` and `OUTPACE_HISTORY_TOTAL_BYTES`. See the upstream
-[timeshift guide](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/docs/timeshift.md).
+[timeshift guide](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/timeshift.md).
 
 `OUTPACE_MANAGED_HLS=1` relays HTTP(S) HLS origins through the engine;
 `OUTPACE_HLS_AS_TS=1` serves those origins as one MPEG-TS body from
@@ -75,7 +137,7 @@ OUTPACE_FFMPEG_PATH=/usr/bin/ffmpeg
 
 The stock `miniace-outpace` image has no FFmpeg; startup fails if
 normalization is enabled without it. See the upstream
-[live audio guide](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/docs/live-audio.md).
+[live audio guide](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/live-audio.md).
 
 ## Broadcast and support sources
 
@@ -92,7 +154,7 @@ SRT settings (`OUTPACE_SRT_*`) require an outpace binary built with
 `--features srt`. The official release binary used by the image is built
 without it, so setting `OUTPACE_SRT_BIND` on the stock image fails startup.
 See the upstream
-[SRT guide](https://github.com/outpace-stream/outpace-engine/blob/v1.5.1/docs/srt-ingest.md).
+[SRT guide](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/srt-ingest.md).
 
 ## Cast
 

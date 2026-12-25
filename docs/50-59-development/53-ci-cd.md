@@ -9,23 +9,31 @@ GHCR as `ghcr.io/biquinisdonrodrigo/miniace-outpace`.
 |---|---|
 | Push to `main` | Build and push `latest` + `sha-<short>` |
 | Tag `vX.X.X` | Build and push `X.X.X` and `X.Y` (semver tags) |
-| Pull request touching `images/outpace/**` or the workflow | Build only, no push |
+| Pull request touching `images/outpace/**`, `docker-compose.yml`, `.env.example`, `gluetun.env.example`, `gluetun/**`, `tests/**` or the workflow | Validate and build only, no push |
 | `workflow_dispatch` | Manual build |
 
 Concurrency cancels in-progress runs for the same ref.
 
 ## Validation step
 
-Before building, the job:
+Before building, the job runs `bash tests/integration/run.sh`, which:
 
 - checks Bash syntax of `images/outpace/entrypoint.sh`, `outpace.sh` and
   `healthcheck.sh`;
 - checks POSIX shell syntax of `gluetun/entrypoint.sh`;
-- copies the example templates to a temporary `.env` and `gluetun.env` and
-  runs `docker compose config --quiet` to validate the Compose file.
+- copies `docker-compose.yml` and the templates into an isolated temporary
+  project and runs `docker compose config --quiet`;
+- runs `tests/integration/test_supervisor.py` against a local mock Gluetun
+  control API and a fake outpace executable, covering modes `on`, `static`
+  and `off`, config path resolution, port rotation, port loss/recovery,
+  stale-port rejection and shutdown.
 
 Provider credentials are not present in CI; template validation uses empty
-provider placeholders.
+provider placeholders and does not touch working `.env` files.
+
+After the multi-arch build, CI builds the amd64 image locally and runs
+`tests/image-smoke.sh`, which checks the outpace version, required diagnostic
+commands, TOML validation/precedence and supervisor config resolution.
 
 ## Details
 
@@ -34,14 +42,17 @@ provider placeholders.
   `linux/amd64`, `linux/arm64` and `linux/arm/v7`.
 - Pushes with the workflow `GITHUB_TOKEN` (`packages: write`); pull
   requests never push.
-- Layer cache: GitHub Actions cache (`type=gha`, `mode=max`).
+- Layer cache: GitHub Actions cache (`type=gha`, `mode=max`). The amd64 smoke
+  build reads the same cache and loads the image locally.
 - OCI labels point back to the repository and describe the stack as the
   outpace engine plus Gluetun/VPN port supervision.
 - `docker/metadata-action` creates the tags and labels.
 
 The outpace binary is copied from its official image, so ARM builds do not
-compile Rust or install Python; only the small `apt-get` layer runs under
-QEMU.
+compile Rust or install Python; only the small `apt-get` layer (including the
+diagnostic tools) runs under QEMU. The smoke test runs only the native amd64
+image; arm64/armv7 compatibility is covered by the multi-arch build and the
+manual checklist in [52 The engine image](52-engine-image.md#validation-checklist).
 
 ## Consuming the image
 
