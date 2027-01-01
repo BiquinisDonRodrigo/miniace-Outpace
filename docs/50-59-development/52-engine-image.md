@@ -6,8 +6,8 @@ built for `linux/amd64`, `linux/arm64` and `linux/arm/v7`.
 
 ## Dockerfile
 
-- Stage `outpace`: `ghcr.io/outpace-stream/outpace-engine@sha256:a5ba3ed731a757efcdd5a8cb1a069a3e617b6569ba616f200f682e9b05ab63d0`,
-  the 1.6.0 multi-arch index digest. It provides the static `outpace` binary
+- Stage `outpace`: `ghcr.io/outpace-stream/outpace-engine@sha256:4781134120f7601d663a63e0ce556c3015e7b3da461bcf564aa8853cf32c68c6`,
+  the 1.8.0 multi-arch index digest. It provides the static `outpace` binary
   and its AGPL-3.0 licence.
 - Final base: `debian:bookworm-slim` pinned by digest. No Python runtime.
 - Installs `bash`, `ca-certificates`, `curl`, `iproute2`, `net-tools`, `bmon`,
@@ -134,7 +134,7 @@ Before publishing a new outpace digest or engine change:
 
 1. Build all three platforms:
    `docker buildx build --platform linux/amd64,linux/arm64,linux/arm/v7 images/outpace`.
-2. Confirm `/opt/miniace-outpace/outpace --version` reports `1.6.0` and all
+2. Confirm `/opt/miniace-outpace/outpace --version` reports `1.8.0` and all
    diagnostic binaries (`iperf3`, `iftop`, `nload`, `mtr`, `tcpdump`, `dig`,
    `ping`, `jq`, `bmon`, `netstat`, `ss`) are present on each architecture.
 3. amd64: start the stack with a real VPN or a mock Gluetun control API and
@@ -157,13 +157,17 @@ Before publishing a new outpace digest or engine change:
    reports running, logs inbound disabled, and exposes no P2P inbound listener.
 9. Confirm a stale port file cannot start the engine before the control API is
    reached in the current container run.
-10. Confirm the new 1.6.0 read-only routes (`/engine`, `/events`, `/streams`
-    details, `/broadcasts`, `/support`) answer without starting a stream.
-11. arm64: repeat on real hardware when available (QEMU is only a compatibility
+10. Confirm the read-only routes (`/engine`, `/events`, `/streams` details,
+    `/broadcasts`, `/support`) answer without starting a stream.
+11. Confirm `outpace config show --no-config` reports
+    `tvbus.enabled = false  # default` (the stock image is not configured for
+    TVBus) and that `OUTPACE_ENABLE_TVBUS=1` shows the env layer; the smoke
+    test checks both.
+12. arm64: repeat on real hardware when available (QEMU is only a compatibility
     smoke test, not a performance test).
-12. armv7: start the image under QEMU and check `/healthz`; do not draw
+13. armv7: start the image under QEMU and check `/healthz`; do not draw
     throughput conclusions from emulation.
-13. Check `docker stats` and the `/streams` counters with several concurrent
+14. Check `docker stats` and the `/streams` counters with several concurrent
     streams, especially on ARM.
 
 ## Licence

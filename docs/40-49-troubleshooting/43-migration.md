@@ -53,7 +53,7 @@ Variables removed from `.env`:
 Optional `OUTPACE_*` tuning from older `.env` files should be checked against
 the new [.env.example](../../.env.example) and
 [13 Outpace configuration](../10-19-getting-started/13-outpace-configuration.md);
-the new template exposes all outpace 1.6.0 settings.
+the new template exposes all outpace 1.8.0 settings.
 
 ## 4. Recreate the stack
 
@@ -136,3 +136,41 @@ recreate both services.
 6. For a rollback, see [23 Maintenance](../20-29-operation/23-maintenance.md#rollback).
    Move required TOML settings back to `.env` first, and delete broadcasts
    before rolling back if you run them.
+
+## Upgrading from outpace 1.6.0 to 1.8.0
+
+This jumps two minor releases, 1.7.0 and 1.8.0. Both are layout-compatible:
+no variable or property was removed and no default changed.
+
+1. Back up `data/acestream/outpace/` (at least `identity.seed` and any
+   existing `outpace.toml`), plus private `.env` and `gluetun.env`.
+2. `OUTPACE_ENABLE_TVBUS` is the only new variable. It is off by default and
+   adds the experimental TVBus provider; leave it at `0` unless you want
+   public TVBus channels. It requires `outpace.toml`/`.env` to have no
+   `OUTPACE_PRIVATE_PEERS` set, because private peer mode refuses to start
+   with TVBus on. See
+   [24 Advanced configuration](../20-29-operation/24-advanced-configuration.md#tvbus-experimental).
+3. An existing `outpace.toml` stays valid: no property was removed and the
+   configuration file format is unchanged. Validate it after updating with
+   `outpace config check`.
+4. Behavioral change to know about: since 1.7.0 a stream with no viewers, HLS
+   clients or leases left is torn down 30 to 60 seconds after the last one
+   leaves, instead of 0 to 30. If your source allows only one stream at a
+   time, wait for it or stop it with `DELETE /streams/ace/<id>`.
+5. API replies only gained fields (`cushion`, `delivery_ms`,
+   `unanswered_timeouts`, `recovery.skipped_behind_live`); no route or field
+   was removed. See [21 HTTP API](../20-29-operation/21-http-api.md).
+6. Update and recreate:
+
+   ```sh
+   docker compose pull
+   docker compose up -d
+   docker compose exec acestream /opt/miniace-outpace/outpace --version
+   docker compose exec acestream /opt/miniace-outpace/healthcheck.sh
+   ```
+
+   The version must report `outpace 1.8.0`.
+7. For a rollback, see [23 Maintenance](../20-29-operation/23-maintenance.md#rollback).
+   If you set `tvbus.enabled` in `outpace.toml`, remove it before starting
+   1.7.0, because 1.7.0 does not know that property and an unknown key stops
+   the engine. Delete broadcasts before rolling back if you run them.

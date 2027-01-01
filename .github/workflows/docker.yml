@@ -8,6 +8,7 @@ on:
     paths:
       - "images/outpace/**"
       - "docker-compose.yml"
+      - "docker-compose.dash.yml"
       - ".env.example"
       - "gluetun.env.example"
       - "gluetun/**"

@@ -58,15 +58,29 @@ docker tag "$(cat /tmp/miniace-previous-image.txt)" miniace-outpace:rollback
 docker compose up -d --force-recreate
 ```
 
-When rolling back from outpace 1.6.0 to 1.5.1:
+When rolling back from outpace 1.8.0 to 1.7.0:
 
-- 1.5.1 ignores `outpace.toml` and does not accept `--set`; move any required
-  TOML settings back to `OUTPACE_*` variables in `.env` first;
-- settings changed or saved through the 1.6.0 `/properties` API stop applying;
-- the 1.6.0-only routes return `404` and new variables are ignored;
+- remove `tvbus.enabled` from `outpace.toml` (or unset `OUTPACE_ENABLE_TVBUS`)
+  before starting 1.7.0: it does not know that property and an unknown key stops
+  the engine;
+- the 1.8.0-only routes (`/streams/tvbus/...`) return `404` and
+  `OUTPACE_ENABLE_TVBUS` is ignored;
+- the settings API and the config file format are the same in both releases, so
+  settings changed or saved through `/properties` keep applying;
+- the API fields added in 1.7.0 and 1.8.0 (`cushion`, `delivery_ms`,
+  `unanswered_timeouts`, `skipped_behind_live`) disappear; no existing route or
+  field was removed;
 - if you run broadcasts, stop and delete each one (`DELETE /broadcast/<name>`)
   before rolling back and create fresh broadcasts afterwards, following the
   upstream [deployment and rollback guide](https://github.com/outpace-stream/outpace-engine/wiki/Deployment#upgrades-and-rollback);
+- keep the backed-up `outpace.toml` for a later upgrade.
+
+Rolling back further, from 1.7.0 to 1.5.1:
+
+- 1.5.1 ignores `outpace.toml` and does not accept `--set`; move any required
+  TOML settings back to `OUTPACE_*` variables in `.env` first;
+- settings changed or saved through the `/properties` API stop applying;
+- the routes added in 1.6.0 return `404` and new variables are ignored;
 - keep the backed-up `outpace.toml` for a later upgrade, but do not expect
   1.5.1 to validate or read it.
 

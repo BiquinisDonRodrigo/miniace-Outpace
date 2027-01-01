@@ -1,14 +1,19 @@
 services:
   # VPN gateway. Official Gluetun image (upstream: github.com/passteque/gluetun,
   # also published as qmcgaw/gluetun and ghcr.io/qdm12/gluetun). Pinned to the
-  # 2026-11-26 multi-arch index digest built from master; no stable release
-  # includes the NAT-PMP client fix that retries transient "connection
-  # refused" renewals instead of tearing down the forwarded port (gluetun
-  # #3462, fixed by #3464), so master remains the pin source. Versus the
-  # previous pin (2026-09-26, commit ded7fd0) it also picks up port-forward
-  # loop robustness fixes (#3503 and related), the WireGuard IP-rule leak
-  # fix (#3510) and ProtonVPN corrections (#3540, #3547). Bump the digest
-  # deliberately when upgrading.
+  # v3.41.4 release (2026-12-26) by its multi-arch index digest. Unlike
+  # `latest`, which still follows master, this is a tagged release. It is the
+  # first stable release with the NAT-PMP client fix that retries transient
+  # "connection refused" renewals instead of tearing down the forwarded port
+  # (gluetun #3462, fixed by #3464) — the reason the previous pin tracked
+  # master — verified in internal/natpmp/rpc.go. It also carries the
+  # port-forward startup retry (#3503, internal/portforward/loop.go) and the
+  # WireGuard IP-rule leak fix (#3510).
+  #
+  # Caveat from the maintainer: most v3.41.4 fixes were ported from master to
+  # the v3.41 branch by AI agents with light human review, over a one-year-old
+  # base, so regressions are possible; v3.42.0 was announced as imminent.
+  # Revisit this pin when v3.42.0 ships. Bump the digest deliberately.
   #
   # Provider credentials and provider-specific options live in gluetun.env
   # (gitignored, see gluetun.env.example). The small wrapper entrypoint
@@ -18,7 +23,7 @@ services:
   # control server is bound to 127.0.0.1:8001 so only containers sharing this
   # network namespace (the engine) can reach it.
   gluetun:
-    image: qmcgaw/gluetun@sha256:6d21823e204e99adbb0aa811105504514d16150cc5299f443f191c28792fcf4b
+    image: qmcgaw/gluetun@sha256:b395fc6795b153dbbbee49e30a44b3684dc111e924d4ccdf0b48d9c42a40a3f6
     container_name: miniace-outpace-gluetun
     entrypoint: ["/bin/sh", "/gluetun/entrypoint.sh"]
     env_file:

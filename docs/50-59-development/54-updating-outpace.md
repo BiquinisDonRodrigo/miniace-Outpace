@@ -2,7 +2,7 @@
 
 The engine binary and its configuration contract come from the official
 [outpace project](https://github.com/outpace-stream/outpace-engine). The image
-currently uses **1.6.0**.
+currently uses **1.8.0**.
 
 ## 1. Read the release notes
 
@@ -27,7 +27,8 @@ Use a release tag (`X.Y.Z`) multi-arch index digest, never an `edge` or
 `sha-<commit>` tag (those are amd64-only and break ARM builds). Update the
 `FROM ghcr.io/outpace-stream/outpace-engine@sha256:...` line in
 `images/outpace/Dockerfile` and the version/source references in `NOTICE`,
-`images/outpace/NOTICE`, this documentation and `README.md`.
+`images/outpace/NOTICE`, this documentation, `README.md` and the expected
+version/assertions in `tests/image-smoke.sh`.
 
 This image copies only `/usr/local/bin/outpace` and
 `/usr/share/doc/outpace/LICENSE` from the upstream image. It does **not**
@@ -54,7 +55,7 @@ Compare the upstream configuration reference against
   `OUTPACE_DHT_COMPARE_*`, `OUTPACE_CAST_LIVE`) out of the template;
 - preserve the four-space/comment conventions and the existing sections.
 
-The current template exposes all operational outpace 1.6.0 variables; do not
+The current template exposes all operational outpace 1.8.0 variables; do not
 let it drift. Check both `.env.example` and
 [13 Outpace configuration](../10-19-getting-started/13-outpace-configuration.md);
 the tracked template intentionally tunes some peer/store values above upstream

@@ -1,0 +1,43 @@
+# Optional web dashboard (outpace-dash), enabled on demand:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dash.yml up -d
+#
+# Deliberately kept out of Gluetun's network namespace: the dashboard stays
+# reachable when the VPN drops and reports the engine as unreachable, which is
+# what you want while diagnosing. It talks to the engine over the project
+# network at http://gluetun:6878, so no Gluetun firewall or namespace change is
+# needed.
+#
+# WARNING: outpace-dash 0.1.0 has no authentication. Anyone who can reach its
+# port can change engine settings (PATCH /properties), stop streams, run
+# broadcasts, cast, and read viewer IP addresses. It is published on loopback
+# by default; only set DASH_HTTP_HOST=0.0.0.0 for a network you trust.
+#
+# No linux/arm/v7 image exists upstream: this service cannot run on armv7 hosts.
+services:
+  dash:
+    image: ghcr.io/outpace-stream/outpace-dash@sha256:0dac7da58aa47251b8abd4de0b0198013af5d7090d333ddfbab3665aa828ac95
+    container_name: miniace-outpace-dash
+    depends_on:
+      - acestream
+    environment:
+      - TZ=${TZ:-Europe/Madrid}
+      - OUTPACE_DASH_LISTEN=0.0.0.0:8080
+      # Single-engine shortcut. Ignored if /config/dash.toml exists.
+      - OUTPACE_DASH_ENGINE=http://gluetun:6878
+      - OUTPACE_DASH_PERSISTENCE=sqlite:/data/outpace-dash.sqlite3
+    volumes:
+      # Must be writable by uid 10001; see docs/20-29-operation/25-web-dashboard.md
+      - ./data/dash:/data
+      # For a public_url or several engines, use a config file instead. Mount
+      # the directory, never the file: editors replace the file on save and a
+      # single-file bind mount would keep showing the old one.
+      # - ./config:/config:ro
+    ports:
+      - "${DASH_HTTP_HOST:-127.0.0.1}:${DASH_HTTP_PORT:-8080}:8080/tcp"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped

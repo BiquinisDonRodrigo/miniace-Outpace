@@ -97,7 +97,7 @@ healthcheck against `OUTPACE_BIND`, polled for up to 60 seconds.
 - Crashes back off exponentially (3 → 60 s); restarts caused by a port
   rotation or static-port change respawn immediately.
 - Startup configuration comes from the environment, the TOML file passed with
-  `--config` and these integration overrides. Outpace 1.6.0 also exposes an
+  `--config` and these integration overrides. Outpace 1.8.0 also exposes an
   unauthenticated runtime settings API; the supervisor does not call it. Mode,
   peer listener, inbound and port-mapping overrides are reapplied on every
   restart and a `POST /engine/reload` or `PATCH /properties` can change
@@ -131,11 +131,34 @@ to that port on the VPN interface (`tun0`), while `FIREWALL_INPUT_PORTS`
 The wrapper preserves any existing `FIREWALL_VPN_INPUT_PORTS` entries and
 does not add duplicate values.
 
+## Announced port and the TVBus ports
+
+Outpace 1.7.0 changed how the engine announces its port. When automatic port
+mapping is enabled it announces the external port the router assigned, also
+when it changes, and with inbound serving off it no longer tells peers about a
+closed port; cancelling a pending announce when the advertised port changes
+and stopping announces for the old port are part of the same fix. Those
+changes are mostly inert in this stack: Compose pins
+`OUTPACE_ENABLE_PORT_MAPPING=0` because Gluetun owns NAT-PMP, and the
+supervisor sets `OUTPACE_PEER_LISTEN` to the forwarded port, so the announced
+port equals the listener. The "no closed port is announced" rule matches the
+`VPN_PORT_FORWARDING=off` mode, where the supervisor forces
+`OUTPACE_ENABLE_INBOUND=0`.
+
+TVBus (`OUTPACE_ENABLE_TVBUS=1`) does not use the forwarded port. Each channel
+opens its own random UDP port, and the same TCP port when it accepts
+connections, on the address of `OUTPACE_PEER_LISTEN`; nothing is forwarded and
+there is no port mapping for them. Outbound UDP passes through the VPN tunnel
+and replies return by conntrack, while inbound TVBus TCP is blocked by
+Gluetun's VPN firewall because only the forwarded port (and the static port in
+`static` mode) is allowed on `tun0`. That is expected. See
+[24 Advanced configuration](../20-29-operation/24-advanced-configuration.md#tvbus-experimental).
+
 ## NAT-PMP renewal hiccups
 
 Gluetun refreshes the NAT-PMP mapping every 45 s for a 60 s lease for
 providers that use NAT-PMP. Some gateways occasionally refuse a renewal
-datagram; the pinned Gluetun build retries refused datagrams like timeouts
+datagram; the pinned Gluetun release (v3.41.4) retries refused datagrams like timeouts
 ([gluetun #3464](https://github.com/passteque/gluetun/pull/3464)), so a
 single hiccup no longer tears the mapping down and the announced port stays
 stable. An outage that outlasts the retry window clears the port until the

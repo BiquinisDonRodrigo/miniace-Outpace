@@ -1,0 +1,45 @@
+# outpace-dash configuration for miniace-Outpace.
+#
+# Copy to config/dash.toml (gitignored) and uncomment the ./config:/config:ro
+# volume in docker-compose.dash.yml. The file is hot-reloaded within a few
+# seconds; an invalid file keeps the last good configuration and reports the
+# error in GET /api/engines and in the logs.
+#
+# Mount the directory (./config:/config:ro), never the file: editors save by
+# writing a new file and renaming it over the old one, and a single-file bind
+# mount keeps showing the old one. The image runs as uid 10001, so the file
+# must be readable by that user (for example mode 644).
+#
+# When this file exists, OUTPACE_DASH_ENGINE from docker-compose.dash.yml is
+# ignored and the engines below are used instead.
+
+# Listen address. Used only at startup; the container image sets
+# OUTPACE_DASH_LISTEN=0.0.0.0:8080, so inside the image change the port with
+# DASH_HTTP_PORT in .env instead of here.
+# listen = "127.0.0.1:8080"
+
+[[engine]]
+# Used in dashboard paths: lowercase letters, digits and '-' (unique).
+id = "miniace"
+# Display name; defaults to the id.
+name = "miniace-Outpace"
+# What the dashboard server connects to. Docker service names are fine: the
+# dashboard resolves them, not the browser.
+url = "http://gluetun:6878"
+# Optional: the engine address a player on your network can reach, used for
+# Copy URL and Open in VLC. Replace with this host's LAN address.
+public_url = "http://192.168.1.10:6878"
+# Optional, default false: the browser loads this engine's video straight from
+# public_url instead of through the dashboard. Needs public_url and the exact
+# dashboard origin in the engine's OUTPACE_MEDIA_CORS_ORIGINS. See
+# docs/20-29-operation/25-web-dashboard.md.
+# direct_video = false
+# Optional and unused for now: reserved for engine authentication. Never shown
+# by the API or written to the logs.
+# token = "change-me"
+
+# More engines:
+# [[engine]]
+# id = "laptop"
+# name = "Laptop"
+# url = "http://192.168.1.20:6878"

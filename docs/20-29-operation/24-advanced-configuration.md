@@ -103,7 +103,43 @@ OUTPACE_PRIVATE_PEERS=192.0.2.10:8621,192.0.2.20:8621
 This disables public discovery and advertising. Optional local descriptor
 aliases go in `OUTPACE_PRIVATE_DESCRIPTORS`. In private mode the catalog,
 resolver relay and broadcast catalog registration are disabled; see the
-[upstream guide](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/private-peer-mode.md).
+[upstream guide](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/docs/private-peer-mode.md).
+Private peer mode refuses to start when TVBus is enabled
+(`OUTPACE_ENABLE_TVBUS=1`).
+
+## TVBus (experimental)
+
+TVBus is a second peer-to-peer network, experimental in outpace 1.8.0 and off
+by default. Set `OUTPACE_ENABLE_TVBUS=1` and recreate the container (the
+property applies on restart). The engine then plays public, unencrypted
+channels at `/streams/tvbus/<id>.ts` and `/streams/tvbus/<id>.m3u8`, and
+`outpace play tvbus://<id>` works. Accounts, access codes and partner channels
+are not supported, and the AceStream-compatible API, VOD, search and support
+sources do not accept TVBus channels.
+
+Operational caveats in this stack:
+
+- Each channel opens its own random UDP port, and the same TCP port when it
+  accepts connections, on the address of `OUTPACE_PEER_LISTEN`. There is
+  nothing to forward and Gluetun does not map these ports: outbound UDP leaves
+  through the tunnel and replies return by conntrack, while inbound TVBus TCP
+  stays blocked because `FIREWALL_VPN_INPUT_PORTS` only opens the forwarded
+  port. That is expected, not a bug.
+- A firewall that blocks outbound UDP leaves only TCP peers, which are often
+  just a few cache servers.
+- Playing a channel sends a request to its broker, usually over plain HTTP,
+  and then connects to the peers the broker and other peers name; all of them
+  see the VPN exit address. While a channel plays, outpace announces it to the
+  broker about once a minute.
+- With an outbound proxy (`OUTPACE_PROXY`) active, broker requests and peer
+  connections go through it, UDP is off and no connections are accepted.
+- Uploading follows `OUTPACE_ENABLE_SEEDING`, `OUTPACE_ENABLE_INBOUND` and
+  `OUTPACE_SEED_STORE_BYTES` and has no bandwidth cap.
+
+When a channel does not start, the response `code` explains why; `no_peers`
+means the channel is offline or none of its peers accepted a connection within
+30 seconds. See the upstream
+[TVBus guide](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/docs/wiki/TVBus.md).
 
 ## SOCKS5 proxy
 
@@ -119,7 +155,7 @@ endpoint is never logged with credentials.
 `OUTPACE_HISTORY_SECONDS` enables bounded in-memory replay for native HLS and
 eligible managed TS origins. Budgets are controlled by
 `OUTPACE_HISTORY_BYTES` and `OUTPACE_HISTORY_TOTAL_BYTES`. See the upstream
-[timeshift guide](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/timeshift.md).
+[timeshift guide](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/docs/timeshift.md).
 
 `OUTPACE_MANAGED_HLS=1` relays HTTP(S) HLS origins through the engine;
 `OUTPACE_HLS_AS_TS=1` serves those origins as one MPEG-TS body from
@@ -137,7 +173,7 @@ OUTPACE_FFMPEG_PATH=/usr/bin/ffmpeg
 
 The stock `miniace-outpace` image has no FFmpeg; startup fails if
 normalization is enabled without it. See the upstream
-[live audio guide](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/live-audio.md).
+[live audio guide](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/docs/live-audio.md).
 
 ## Broadcast and support sources
 
@@ -154,7 +190,7 @@ SRT settings (`OUTPACE_SRT_*`) require an outpace binary built with
 `--features srt`. The official release binary used by the image is built
 without it, so setting `OUTPACE_SRT_BIND` on the stock image fails startup.
 See the upstream
-[SRT guide](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/srt-ingest.md).
+[SRT guide](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/docs/srt-ingest.md).
 
 ## Cast
 
