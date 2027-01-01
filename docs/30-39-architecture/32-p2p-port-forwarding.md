@@ -158,7 +158,7 @@ Gluetun's VPN firewall because only the forwarded port (and the static port in
 
 Gluetun refreshes the NAT-PMP mapping every 45 s for a 60 s lease for
 providers that use NAT-PMP. Some gateways occasionally refuse a renewal
-datagram; the pinned Gluetun build retries refused datagrams like timeouts
+datagram; the pinned Gluetun release (v3.41.4) retries refused datagrams like timeouts
 ([gluetun #3464](https://github.com/passteque/gluetun/pull/3464)), so a
 single hiccup no longer tears the mapping down and the announced port stays
 stable. An outage that outlasts the retry window clears the port until the
