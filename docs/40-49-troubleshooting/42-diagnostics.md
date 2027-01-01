@@ -62,7 +62,7 @@ docker compose logs acestream | grep -E "engine:|outpace:"
 ```
 
 `/healthz` returns `ok` while the daemon is running. `get_version` is the
-AceStream-compatible control route; outpace reports its own version. In 1.6.0,
+AceStream-compatible control route; outpace reports its own version. In 1.8.0,
 `GET /engine` summarizes version, uptime, memory, enabled features, port
 mapping, reachability, DHT state and traffic totals without starting a stream.
 
@@ -100,7 +100,7 @@ docker compose exec acestream curl -sN --max-time 5 http://127.0.0.1:6878/events
 
 `/streams` lists shared sessions with their network, id and client count.
 The per-stream `/status` route exposes counters such as `speed_up`,
-`speed_down`, `uploaded` and `peers` while the session is active. The 1.6.0
+`speed_down`, `uploaded` and `peers` while the session is active. The 1.8.0
 read-only routes show connected peers, the live piece window and recent events.
 
 ## Interfaces, routes and sockets

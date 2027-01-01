@@ -15,7 +15,7 @@ sources:
 All files are gitignored; `.env.example` and `gluetun.env.example` are the
 tracked templates.
 
-The engine is [outpace 1.6.0](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/configuration.md).
+The engine is [outpace 1.8.0](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/docs/configuration.md).
 Every operational `OUTPACE_*` setting from that release is exposed in
 [.env.example](../../.env.example), with comments describing effect, units,
 default and accepted values. Test-only variables (`OUTPACE_TEST_*`,
@@ -73,7 +73,7 @@ Boolean gates accept exactly `1`, `true`, `0` or `false`;
 `*_ALLOW_NON_GLOBAL*` switches enable only on the exact string `1`. A missing
 (commented) variable keeps the engine default; a present empty value can be a
 configuration error. The Default column in the outpace tables below lists
-upstream outpace 1.6.0 defaults; the miniace-Outpace integration table lists
+upstream outpace 1.8.0 defaults; the miniace-Outpace integration table lists
 stack defaults. The tracked `.env.example` deliberately tunes some peer and store
 values for this stack (`OUTPACE_BIND=0.0.0.0:6878`,
 `OUTPACE_SEED_STORE_BYTES=1073741824`, `OUTPACE_SEED_RETENTION_SECS=0`,
@@ -90,7 +90,7 @@ that are actually shipped.
 | `OUTPACE_CONFIG` | `/acestream/outpace/outpace.toml` in this stack | Engine TOML config path. Unset or empty uses `$OUTPACE_DATA_DIR/outpace.toml`; a missing file is fine. |
 | `OUTPACE_DEFAULTS_FILE` | unset | Optional distribution defaults TOML ranked above built-in defaults and below `OUTPACE_CONFIG`; a configured missing file fails startup. |
 | `OUTPACE_DATA_DIR` | `/acestream/outpace` | Persistent identity/cache root. Keep this path with the bundled bind mount. |
-| `OUTPACE_BIND` | `0.0.0.0:6878` (upstream `127.0.0.1:6878`) | HTTP API bind address. The API has no auth, exposes viewer IPs and in 1.6.0 allows changing settings. Changing the port requires updating the Compose port mapping and healthcheck. |
+| `OUTPACE_BIND` | `0.0.0.0:6878` (upstream `127.0.0.1:6878`) | HTTP API bind address. The API has no auth, exposes viewer IPs and in 1.8.0 allows changing settings. Changing the port requires updating the Compose port mapping and healthcheck. |
 | `OUTPACE_RTMP_BIND` | `127.0.0.1:1935` | RTMP ingest bind address; loopback-only and not published by default. |
 | `OUTPACE_METRICS` | `0` | Serve Prometheus metrics at `GET /metrics` when enabled. |
 | `OUTPACE_SEED_DEBUG` | unset | Any value, including `0`, enables verbose `[seed-session]` diagnostics; leave unset to disable. |
@@ -141,6 +141,7 @@ that are actually shipped.
 | `OUTPACE_ENABLE_PORT_MAPPING` | `0` | Forced to `0` by Compose: Gluetun owns NAT-PMP/UPnP. |
 | `OUTPACE_PORT_MAP_BACKEND` | `auto` | Only relevant if engine port mapping is enabled (`auto`, `upnp`, `natpmp`, `none`). |
 | `OUTPACE_PORT_MAP_EXTERNAL_PORT` | unset | Optional external port requested from the gateway when mapping is enabled. |
+| `OUTPACE_ENABLE_TVBUS` | `0` | Adds the experimental `tvbus` provider, which plays public, unencrypted TVBus channels at `/streams/tvbus/<id>.ts` and `.m3u8`. Strict boolean; applies on restart. Each channel uses a random UDP port (and the same TCP port when it accepts connections) on the `OUTPACE_PEER_LISTEN` address: there is nothing to forward and Gluetun does not map them, so inbound TVBus TCP stays blocked by the VPN firewall. The broker request usually travels over plain HTTP. Private peer mode refuses to start with it on, and the AceStream-compatible API, VOD, search and support sources do not accept TVBus channels. See [24 Advanced configuration](../20-29-operation/24-advanced-configuration.md#tvbus-experimental). |
 
 ## Timeouts and recovery
 
@@ -227,7 +228,7 @@ mux/demux, native AAC encoding, MP2/MP3/AC3 decoding and pipe support.
 The official outpace release binary is built **without** the optional `srt`
 Cargo feature. Setting `OUTPACE_SRT_BIND` on that binary fails startup. To
 use SRT, build outpace with `--features srt` for native Linux and replace the
-binary in a custom image; see the upstream [SRT guide](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/srt-ingest.md).
+binary in a custom image; see the upstream [SRT guide](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/docs/srt-ingest.md).
 
 ## AceStream identity camouflage
 
@@ -282,12 +283,12 @@ Compose port mapping and healthcheck.
   is always disabled.
 
 Upstream references:
-[configuration](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/configuration.md),
+[configuration](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/docs/configuration.md),
 [properties wiki](https://github.com/outpace-stream/outpace-engine/wiki/Properties),
 [property reference](https://github.com/outpace-stream/outpace-engine/wiki/Property-Reference),
-[live audio](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/live-audio.md),
-[timeshift](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/timeshift.md),
-[SRT](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/srt-ingest.md),
-[private peer mode](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/private-peer-mode.md),
-[support operation](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/support-operation.md),
-[native API](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/native-api.md).
+[live audio](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/docs/live-audio.md),
+[timeshift](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/docs/timeshift.md),
+[SRT](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/docs/srt-ingest.md),
+[private peer mode](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/docs/private-peer-mode.md),
+[support operation](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/docs/support-operation.md),
+[native API](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/docs/native-api.md).

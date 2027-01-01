@@ -33,7 +33,7 @@ manually assigned fixed port such as AirVPN; otherwise leave it `off`.
 
 ### Configure outpace (optional)
 
-`.env` carries every outpace 1.6.0 environment setting with documented
+`.env` carries every outpace 1.8.0 environment setting with documented
 defaults. You can normally leave it unchanged; see
 [13 Outpace configuration](13-outpace-configuration.md) for tuning. An
 optional TOML config file can live at

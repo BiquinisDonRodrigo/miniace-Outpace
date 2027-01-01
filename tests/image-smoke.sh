@@ -15,7 +15,7 @@ in_image() {
 
 echo "==> Checking outpace version"
 version="$(in_image 'outpace --version')"
-if [[ "$version" != "outpace 1.6.0" ]]; then
+if [[ "$version" != "outpace 1.8.0" ]]; then
   echo "unexpected outpace version: $version" >&2
   exit 1
 fi
@@ -73,6 +73,14 @@ if docker run --rm -e OUTPACE_SESSION_BUFFER=2000000 --entrypoint sh "$IMAGE" \
   echo "expected OUTPACE_SESSION_BUFFER above 1048576 to fail" >&2
   exit 1
 fi
+
+echo "==> Checking the TVBus provider stays off by default"
+docker run --rm --entrypoint sh "$IMAGE" -c '
+  outpace config show --no-config | grep -F "tvbus.enabled = false  # default"
+'
+docker run --rm -e OUTPACE_ENABLE_TVBUS=1 --entrypoint sh "$IMAGE" -c '
+  outpace config show --no-config | grep -F "tvbus.enabled = true  # env:OUTPACE_ENABLE_TVBUS"
+'
 
 echo "==> Checking supervisor configuration scripts"
 docker run --rm --entrypoint bash "$IMAGE" -c '

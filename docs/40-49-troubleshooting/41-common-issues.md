@@ -211,6 +211,42 @@ The `/ace/getstream` route is the compatibility route. If the native route
 works but the compatibility URL does not, check `OUTPACE_ACE_COMPAT` (default
 on) and the selector format (`id=` / `infohash=`).
 
+## TVBus channel does not start
+
+**Symptom:** a `tvbus://<id>` request fails, returns `404` or reports
+`no_peers`.
+
+**Cause:** TVBus is experimental and off by default. Without
+`OUTPACE_ENABLE_TVBUS=1` the `/streams/tvbus/...` routes do not exist. With it
+on, `no_peers` means the channel is offline or none of its peers accepted a
+connection within 30 seconds; the channel may also need UDP that the tunnel
+or network blocks.
+
+**Fix:** set `OUTPACE_ENABLE_TVBUS=1` in `.env` and recreate the container
+(`docker compose up -d`). Check the engine summary and try the channel on the
+native route:
+
+```sh
+docker compose exec acestream curl -s http://127.0.0.1:6878/networks
+curl -v 'http://127.0.0.1:6878/streams/tvbus/<id>.ts' -o /dev/null
+```
+
+Inbound TVBus TCP stays blocked by the Gluetun VPN firewall because only the
+forwarded port is opened; outbound UDP still works through the tunnel. See
+[24 Advanced configuration](../20-29-operation/24-advanced-configuration.md#tvbus-experimental).
+
+## Stream ends 30 to 60 seconds after the last viewer
+
+**Symptom:** a stream played with no client attached disappears on its own a
+minute or so after it was started or after the last viewer left.
+
+**Cause:** since outpace 1.7.0 the 30-second idle grace period starts when the
+last viewer, HLS client or lease leaves, so a stream usually ends 30 to 60
+seconds after that instead of immediately. That is intended behaviour.
+
+**Fix:** keep a viewer attached or use `DELETE /streams/ace/<id>` to stop it at
+once. The `POST /streams/ace/<id>` warm-up start is still kept about a minute.
+
 ## Audio normalization fails at startup
 
 **Cause:** `OUTPACE_HLS_AUDIO_NORMALIZE` or `OUTPACE_LIVE_AUDIO_NORMALIZE` is
@@ -218,7 +254,7 @@ enabled but FFmpeg is not available in the stock `miniace-Outpace` image.
 
 **Fix:** set both switches to `false`/`0`, or build a custom image including
 FFmpeg with the required codecs and set `OUTPACE_FFMPEG_PATH`. See the
-upstream [live audio guide](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/live-audio.md).
+upstream [live audio guide](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/docs/live-audio.md).
 
 ## SRT startup failure
 
@@ -235,7 +271,7 @@ the daemon UID with no group/other permissions.
 TOML key and line, or `cannot read config file ...`, and `/healthz` never
 becomes healthy.
 
-**Cause:** outpace 1.6.0 reads the TOML file named by `OUTPACE_CONFIG`; when
+**Cause:** outpace 1.8.0 reads the TOML file named by `OUTPACE_CONFIG`; when
 that is unset or empty, the stack default is
 `/acestream/outpace/outpace.toml`. A missing file is fine, but an unreadable,
 invalid TOML file, unknown key, wrongly typed value or config over
@@ -277,7 +313,7 @@ shown by `config show`.
 
 ## Runtime settings changes disappear after restart
 
-**Cause:** `PATCH /properties` changes live process state only. Outpace 1.6.0
+**Cause:** `PATCH /properties` changes live process state only. Outpace 1.8.0
 discards HTTP changes when the process restarts unless they are saved with
 `POST /properties/save`, which writes the engine config file.
 
@@ -288,7 +324,7 @@ can reach the published port.
 
 ## Startup rejects `OUTPACE_SESSION_BUFFER`
 
-**Cause:** outpace 1.6.0 rejects values above `1048576` (and values below `1`)
+**Cause:** outpace 1.8.0 rejects values above `1048576` (and values below `1`)
 instead of clamping them.
 
 **Fix:** set `OUTPACE_SESSION_BUFFER` in `.env`/`outpace.toml` to an integer
@@ -306,7 +342,7 @@ output. The response is retryable (`503` with `Retry-After: 1`).
 
 ## Private tracker or Tailscale peers are ignored
 
-**Cause:** outpace 1.6.0 ignores non-global private/CGNAT/reserved addresses
+**Cause:** outpace 1.8.0 ignores non-global private/CGNAT/reserved addresses
 returned by trackers and peers unless the operator explicitly opts in. A
 private tracker or shared address such as Tailscale `100.64.x.x` needs the
 opt-in, as did private tracker addresses in earlier releases.
@@ -319,9 +355,20 @@ OUTPACE_TRACKER_ALLOW_NON_GLOBAL=1
 
 Then recreate the container. Do not enable it on a public deployment.
 
+## Engine refuses to start with TVBus and private peer mode
+
+**Symptom:** startup fails with a configuration error after enabling both
+`OUTPACE_PRIVATE_PEERS` and `OUTPACE_ENABLE_TVBUS=1`.
+
+**Cause:** private peer mode refuses to start with TVBus enabled. TVBus is a
+public network with broker requests and random UDP/TCP ports, which cannot be
+reconciled with an outbound-only allowlist.
+
+**Fix:** disable one of them in `.env` and recreate the container.
+
 ## Anyone on the network can change engine settings
 
-**Symptom/Cause:** outpace 1.6.0 adds `PATCH /properties` and
+**Symptom/Cause:** outpace 1.6.0 and later expose `PATCH /properties` and
 `POST /properties/save`. The HTTP API has no authentication, and this stack
 publishes port 6878 through Gluetun; anyone who can reach it can change
 settings, including listeners, the Host check or the configured FFmpeg path.

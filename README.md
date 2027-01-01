@@ -63,13 +63,17 @@ IPTV client / external playlist manager
     binds it after the VPN is running;
   - no port forwarding (`VPN_PORT_FORWARDING=off`) → outpace runs
     outbound-only with inbound serving disabled and does not wait for a port.
-- Every operational outpace 1.6.0 environment setting is exposed in
+- Every operational outpace 1.8.0 environment setting is exposed in
   [.env.example](.env.example), grouped and documented.
 - Optional per-engine TOML settings at `data/acestream/outpace/outpace.toml`
   (or `OUTPACE_CONFIG`), with `OUTPACE_*` variables taking precedence.
-- Runtime inspection and settings routes from outpace 1.6.0 (`/engine`,
+- Runtime inspection and settings routes from outpace 1.8.0 (`/engine`,
   `/properties`, `/events`, per-stream peers/pieces/log and broadcasts).
   These routes are unauthenticated: see [Security notes](#security-notes).
+- Experimental TVBus support behind `OUTPACE_ENABLE_TVBUS=1`: public,
+  unencrypted channels at `/streams/tvbus/<id>.ts` and `.m3u8`. Off by
+  default, uses random UDP ports that are not forwarded, and is refused with
+  private peer mode.
 - Built-in network diagnostics (`iperf3`, `iftop`, `nload`, `mtr-tiny`,
   `tcpdump`, `dig`, `ping`, `bmon`, `net-tools`, `iproute2`, `jq`).
 - No Python runtime, no Kubo, no IPFS/IPNS, no bundled playlist sync or HTTP
@@ -137,11 +141,11 @@ The Gluetun guide is
 
 Every `OUTPACE_*` variable in [.env.example](.env.example) has its own comment
 describing the effect, unit, default and accepted values. The file follows the
-upstream outpace 1.6.0 configuration reference; test-only variables are not
+upstream outpace 1.8.0 configuration reference; test-only variables are not
 included. Optional settings that must stay absent for engine defaults remain
 commented out.
 
-Outpace 1.6.0 also reads an optional TOML config file. Unless `OUTPACE_CONFIG`
+Outpace 1.8.0 also reads an optional TOML config file. Unless `OUTPACE_CONFIG`
 overrides it, the supervisor resolves `/acestream/outpace/outpace.toml`
 (`data/acestream/outpace/outpace.toml` on the host). Startup precedence is:
 built-in defaults, optional defaults file, TOML config file, `OUTPACE_*`
@@ -256,7 +260,11 @@ memory unless saved to `outpace.toml`; environment variables in `.env` still
 take precedence on the next start. With `VPN_PORT_FORWARDING=on`, Gluetun may rotate the port
 on reconnect; the watcher detects it within `PORT_WATCH_INTERVAL_S` and
 restarts the engine so it rebinds. In `static` mode the port is fixed and only
-changes if you edit `gluetun.env` and recreate the stack. Maintenance guide:
+changes if you edit `gluetun.env` and recreate the stack. Since outpace 1.7.0 a
+stream with no viewers, HLS clients or leases left is torn down 30 to 60
+seconds after the last one leaves; it used to be 0 to 30. TVBus is opt-in with
+`OUTPACE_ENABLE_TVBUS=1` and needs the `acestream` container recreated.
+Maintenance guide:
 [23 Maintenance](docs/20-29-operation/23-maintenance.md).
 
 ## Build & CI
@@ -320,6 +328,15 @@ Details: [53 CI/CD](docs/50-59-development/53-ci-cd.md).
 - **A config value seems ignored**: `OUTPACE_*` environment variables in
   `.env` outrank `outpace.toml`. Use `outpace config show` to see the source
   layer for each property.
+- **A TVBus channel does not start**: TVBus is experimental and off by default.
+  Set `OUTPACE_ENABLE_TVBUS=1` in `.env`, recreate the `acestream` container and
+  use `/streams/tvbus/<id>.ts`. A `no_peers` error means the channel is offline
+  or none of its peers accepted a connection within 30 seconds. Inbound TVBus
+  TCP stays blocked by the Gluetun firewall, so only outbound UDP/TCP peers
+  work; see [24 Advanced configuration](docs/20-29-operation/24-advanced-configuration.md#tvbus-experimental).
+- **The engine refuses to start with TVBus on**: private peer mode
+  (`OUTPACE_PRIVATE_PEERS`) is incompatible with `OUTPACE_ENABLE_TVBUS=1`; turn
+  one of them off.
 - **Network diagnostics**: the image bundles `ip`, `ss`, `netstat`, `ifconfig`,
   `bmon`, `nload`, `iftop`, `iperf3`, `mtr`, `ping`, `tcpdump`, `dig`,
   `nslookup` and `jq`; see [42 Diagnostics](docs/40-49-troubleshooting/42-diagnostics.md).
@@ -336,7 +353,7 @@ More: [41 Common issues](docs/40-49-troubleshooting/41-common-issues.md) ·
   published to the host.
 - The engine port 6878 is published on the host without authentication;
   restrict it with a host firewall if you do not want it LAN-wide.
-- **outpace 1.6.0 lets any caller that can reach the HTTP API change engine
+- **outpace 1.8.0 lets any caller that can reach the HTTP API change engine
   settings** (`PATCH /properties`) and persist them with
   `POST /properties/save`, including opening listeners, disabling the `Host`
   check, choosing the data directory or configuring a local FFmpeg path. Keep
@@ -351,6 +368,11 @@ More: [41 Common issues](docs/40-49-troubleshooting/41-common-issues.md) ·
   `OUTPACE_CACHE_TYPE=memory` (the default) to avoid disk writes.
 - `OUTPACE_ENABLE_INBOUND=0` prevents inbound peer serving and the peer
   listener. In no-port mode the supervisor enforces it.
+- With `OUTPACE_ENABLE_TVBUS=1`, playing a public TVBus channel sends a request
+  to that channel's broker, usually over plain HTTP, and connects to the peers
+  it names; they see the VPN exit address. TVBus opens random UDP ports and,
+  when inbound serving is on, a random TCP port. See
+  [24 Advanced configuration](docs/20-29-operation/24-advanced-configuration.md#tvbus-experimental).
 
 ## Documentation
 
@@ -484,7 +506,7 @@ applicable, including those protected by
 
 By running or using a miniace-Outpace container that includes outpace, you
 acknowledge and accept the
-[GNU Affero General Public License v3.0](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/LICENSE)
+[GNU Affero General Public License v3.0](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/LICENSE)
 insofar as it applies to outpace, and you must comply with its source-offer
 obligations when you redistribute the image. miniace-Outpace does not include
 the official closed-source AceStream engine.
@@ -597,7 +619,7 @@ scripts, and the repository documentation — is released under the
 | Component | Licence / terms |
 |---|---|
 | miniace-Outpace original code | [AGPL-3.0-or-later](LICENSE) |
-| [outpace](https://github.com/outpace-stream/outpace-engine) engine | [AGPL-3.0-or-later](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/LICENSE); static binary from the official 1.6.0 image, digest-pinned |
+| [outpace](https://github.com/outpace-stream/outpace-engine) engine | [AGPL-3.0-or-later](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/LICENSE); static binary from the official 1.8.0 image, digest-pinned |
 | [Gluetun](https://github.com/passteque/gluetun) | [MIT](https://github.com/passteque/gluetun/blob/master/LICENSE) |
 | `debian:bookworm-slim` base image and OS packages | Their respective licences |
 

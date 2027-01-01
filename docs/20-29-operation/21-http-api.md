@@ -18,6 +18,8 @@ own schedule.
 | AceStream-compatible stream (infohash) | `http://<HOST>:6878/ace/getstream?infohash=<infohash>` |
 | Native MPEG-TS | `http://<HOST>:6878/streams/ace/cid:<content-id>` |
 | Native HLS | `http://<HOST>:6878/streams/ace/cid:<content-id>.m3u8` |
+| Native TVBus MPEG-TS | `http://<HOST>:6878/streams/tvbus/<id>.ts` (needs `OUTPACE_ENABLE_TVBUS=1`) |
+| Native TVBus HLS | `http://<HOST>:6878/streams/tvbus/<id>.m3u8` (needs `OUTPACE_ENABLE_TVBUS=1`) |
 | Active streams | `http://<HOST>:6878/streams` |
 | Stream status | `http://<HOST>:6878/streams/ace/<id>/status` |
 | Start a stream without a viewer | `POST http://<HOST>:6878/streams/ace/<id>` |
@@ -49,10 +51,30 @@ Routes added in outpace 1.6.0:
   mapping and declared pull/support sources. The property API reports which
   changes apply now, to new sessions/requests, on reload or after restart.
 
+Changes in outpace 1.7.0 and 1.8.0:
+
+- **No routes were added or removed** between 1.6.0 and 1.8.0, and no reply
+  field or setting default was removed or changed. Only the TVBus stream
+  endpoints above are new, and only when `OUTPACE_ENABLE_TVBUS=1`.
+- 1.7.0 adds a `cushion` object to the stream status and the event feed with
+  the startup buffer, the ready pieces and the HLS playlist duration.
+  `lag.head_ms` now stays available for up to 30 seconds when the ready queue
+  is empty instead of turning `null` at once.
+- 1.7.0 adds `delivery_ms` (average time a peer takes to deliver a piece) and
+  `unanswered_timeouts` (consecutive unanswered requests) to the per-peer
+  reply at `GET /streams/ace/<id>/peers` and to the event feed.
+- 1.8.0 adds `recovery.skipped_behind_live` to the stream status and the
+  `outpace_session_skipped_behind_live` Prometheus metric, counting jumps made
+  after playback fell too far behind the live edge.
+- 1.7.0 changes behavior, not shape: a stream with no viewers, HLS clients or
+  leases left is torn down 30 to 60 seconds after the last one leaves (it used
+  to be 0 to 30).
+
 Full native route documentation is upstream:
-[native-api.md](https://github.com/outpace-stream/outpace-engine/blob/v1.6.0/docs/native-api.md),
-[event feed](https://github.com/outpace-stream/outpace-engine/wiki/Event-Feed)
-and [properties](https://github.com/outpace-stream/outpace-engine/wiki/Properties).
+[native-api.md](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/docs/native-api.md),
+[event feed](https://github.com/outpace-stream/outpace-engine/wiki/Event-Feed),
+[properties](https://github.com/outpace-stream/outpace-engine/wiki/Properties)
+and [TVBus](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/docs/wiki/TVBus.md).
 
 ## CORS and the Host guard
 
@@ -82,7 +104,7 @@ OUTPACE_HOST_CHECK=strict
 
 - The API has no authentication.
 - **Anyone who can reach the API can read and change engine settings in
-  outpace 1.6.0 and save them for the next start** (`PATCH /properties`,
+  outpace 1.8.0 and save them for the next start** (`PATCH /properties`,
   `POST /properties/save`). This can open listeners, disable the Host check,
   choose the data directory or configure a local FFmpeg path. Keep the port
   behind a host firewall or an authenticating reverse proxy unless every

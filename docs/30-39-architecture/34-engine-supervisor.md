@@ -53,7 +53,7 @@ The supervisor uses the same resolved config path for every engine launch, so
 plain `outpace config check --config "$OUTPACE_CONFIG_PATH"` (with the
 mode-specific integration overrides when needed) matches startup. `OUTPACE_*`
 variables still override values read from the TOML file. After startup,
-outpace 1.6.0 properties that support live changes may be modified over the
+outpace 1.8.0 properties that support live changes may be modified over the
 unauthenticated HTTP API; this is independent of the supervisor and does not
 rewrite `.env`. See [13 Outpace configuration](../10-19-getting-started/13-outpace-configuration.md).
 
