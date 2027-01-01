@@ -19,13 +19,21 @@ if docker compose version >/dev/null 2>&1; then
   trap 'rm -rf "$tmp_dir"' EXIT
 
   cp docker-compose.yml "$tmp_dir/"
+  cp docker-compose.dash.yml "$tmp_dir/"
   cp .env.example "$tmp_dir/.env"
   cp gluetun.env.example "$tmp_dir/gluetun.env"
   cp -R gluetun "$tmp_dir/gluetun"
   cp -R images "$tmp_dir/images"
+  cp -R config "$tmp_dir/config"
 
   docker compose \
     -f "$tmp_dir/docker-compose.yml" \
+    --project-directory "$tmp_dir" \
+    config --quiet
+
+  docker compose \
+    -f "$tmp_dir/docker-compose.yml" \
+    -f "$tmp_dir/docker-compose.dash.yml" \
     --project-directory "$tmp_dir" \
     config --quiet
 else

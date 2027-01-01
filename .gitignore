@@ -4,6 +4,9 @@
 # VPN configuration and credentials
 gluetun.env
 
+# Optional web dashboard configuration (copy config/dash.toml.example)
+config/dash.toml
+
 # WireGuard / OpenVPN configuration files (contain private keys)
 *.conf
 *.ovpn

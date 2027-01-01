@@ -3,6 +3,9 @@
 ```text
 .
 ├── docker-compose.yml            # the two-service stack (gluetun + acestream)
+├── docker-compose.dash.yml       # optional overlay adding the outpace-dash web dashboard
+├── config/
+│   └── dash.toml.example         # dashboard engine config template for config/dash.toml (gitignored)
 ├── .env.example                  # outpace/stack template for .env (gitignored)
 ├── gluetun.env.example           # VPN provider template for gluetun.env (gitignored)
 ├── README.md                     # project overview
@@ -28,9 +31,9 @@ Tracked vs ignored:
 
 | Path | Tracked in git |
 |---|---|
-| `docker-compose.yml`, `.env.example`, `gluetun.env.example`, `README.md`, `NOTICE`, `docs/` | yes |
-| `gluetun/`, `images/`, `tests/`, `.github/`, `AGENTS.md` | yes |
-| `.env`, `gluetun.env` | no |
+| `docker-compose.yml`, `docker-compose.dash.yml`, `.env.example`, `gluetun.env.example`, `README.md`, `NOTICE`, `docs/` | yes |
+| `gluetun/`, `images/`, `tests/`, `.github/`, `config/dash.toml.example`, `AGENTS.md` | yes |
+| `.env`, `gluetun.env`, `config/dash.toml` | no |
 | `*.conf`, `*.ovpn`, `nopublish/` | no |
 | `data/` | no (entirely) |
 

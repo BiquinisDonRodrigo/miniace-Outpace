@@ -6,12 +6,14 @@ The whole directory is gitignored.
 ```text
 data/
 ├── gluetun/        # forwarded_port, static_port, port_forwarding, ip status files
-└── acestream/
-    └── outpace/
-        ├── outpace.toml    # optional engine TOML settings (operator/API)
-        ├── identity.seed   # outpace node identity
-        ├── descriptors/    # optional catalog descriptor fallback
-        └── cache/          # optional disk piece cache
+├── acestream/
+│   └── outpace/
+│       ├── outpace.toml    # optional engine TOML settings (operator/API)
+│       ├── identity.seed   # outpace node identity
+│       ├── descriptors/    # optional catalog descriptor fallback
+│       └── cache/          # optional disk piece cache
+└── dash/           # optional web dashboard overlay (docker-compose.dash.yml)
+    └── outpace-dash.sqlite3   # play history, uid 10001
 ```
 
 | Path | Written by | Contents | Safe to delete |
@@ -21,6 +23,7 @@ data/
 | `acestream/outpace/identity.seed` | outpace | Node identity | Not recommended |
 | `acestream/outpace/descriptors/` | outpace | Last good catalog descriptors for live content ids | Yes (rebuilt) |
 | `acestream/outpace/cache/` | outpace | Optional disk-mode piece cache and `.outpace-cache` sentinel | Yes (ephemeral) |
+| `dash/outpace-dash.sqlite3` | outpace-dash | Play history of the optional dashboard (last 1000 entries per engine); must be writable by uid 10001 | Yes, loses history |
 
 Notes:
 
@@ -45,6 +48,10 @@ Notes:
 - The outpace cache is bounded per active stream by
   `OUTPACE_SEED_STORE_BYTES` and `OUTPACE_SEED_RETENTION_SECS`; see
   [13 Outpace configuration](../10-19-getting-started/13-outpace-configuration.md).
+- `data/dash/` is only used by the optional dashboard overlay. The container
+  runs as uid 10001, so create the directory with that owner before enabling
+  it (`sudo chown 10001:10001 data/dash`); see
+  [25 Web dashboard](../20-29-operation/25-web-dashboard.md).
 
 ## Legacy data from older versions
 

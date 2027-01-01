@@ -4,12 +4,14 @@ miniace-Outpace runs [outpace](https://github.com/outpace-stream/outpace-engine)
 an AceStream-compatible P2P engine, behind a Gluetun-managed VPN tunnel. The
 engine supports VPN providers with and without port forwarding; playlist
 management, IPFS/IPNS and M3U serving are handled by an external project. The
-stack is two containers driven by Docker Compose:
+default stack is two containers driven by Docker Compose; an optional overlay
+adds a third:
 
 | Service | Image | Role |
 |---|---|---|
 | gluetun | `qmcgaw/gluetun` (official) | VPN tunnel, firewall/kill switch, optional port forwarding, published port |
 | acestream | `ghcr.io/biquinisdonrodrigo/miniace-outpace` (built by CI) | outpace engine + Gluetun/VPN port supervisor |
+| dash | `ghcr.io/outpace-stream/outpace-dash` (optional overlay) | outpace-dash web dashboard; not started by default |
 
 ## Quick start
 
@@ -47,6 +49,7 @@ each area.
 | 22 | [Clients](20-29-operation/22-clients.md) |
 | 23 | [Maintenance](20-29-operation/23-maintenance.md) |
 | 24 | [Advanced configuration](20-29-operation/24-advanced-configuration.md) |
+| 25 | [Web dashboard](20-29-operation/25-web-dashboard.md) |
 
 ### 30-39 Architecture
 

@@ -9,12 +9,17 @@ Gluetun-managed VPN tunnel. The engine is
 of the public AceStream live path. The image is multi-arch:
 `linux/amd64`, `linux/arm64` and `linux/arm/v7`.
 
-The stack has two containers and one custom image:
+The default stack has two containers and one custom image:
 
 | Service | Image | Role |
 |---|---|---|
 | gluetun | `qmcgaw/gluetun` (official, digest-pinned) | VPN tunnel, firewall, optional provider port forwarding, published port |
 | acestream | `ghcr.io/biquinisdonrodrigo/miniace-outpace:latest` (built by CI) | outpace engine + Gluetun/VPN port supervisor |
+
+An optional Compose overlay adds a third service, the
+[Outpace Dashboard](docs/20-29-operation/25-web-dashboard.md) web interface
+(`outpace-dash`, amd64/arm64 only, no authentication). It is never started by
+default.
 
 Playlist management, IPFS/IPNS resolution and M3U generation are deliberately
 outside this project: an external playlist manager can call the engine's HTTP
@@ -74,6 +79,10 @@ IPTV client / external playlist manager
   unencrypted channels at `/streams/tvbus/<id>.ts` and `.m3u8`. Off by
   default, uses random UDP ports that are not forwarded, and is refused with
   private peer mode.
+- Optional web dashboard overlay (`docker-compose.dash.yml`): monitors,
+  manages and plays streams from a browser. amd64/arm64 only, unauthenticated
+  and published on loopback by default; see
+  [25 Web dashboard](docs/20-29-operation/25-web-dashboard.md).
 - Built-in network diagnostics (`iperf3`, `iftop`, `nload`, `mtr-tiny`,
   `tcpdump`, `dig`, `ping`, `bmon`, `net-tools`, `iproute2`, `jq`).
 - No Python runtime, no Kubo, no IPFS/IPNS, no bundled playlist sync or HTTP
@@ -373,6 +382,12 @@ More: [41 Common issues](docs/40-49-troubleshooting/41-common-issues.md) ·
   it names; they see the VPN exit address. TVBus opens random UDP ports and,
   when inbound serving is on, a random TCP port. See
   [24 Advanced configuration](docs/20-29-operation/24-advanced-configuration.md#tvbus-experimental).
+- The optional web dashboard has **no authentication**: anyone who can reach
+  it can proxy the engine's native API, including `PATCH /properties`, stop
+  streams, run broadcasts, cast and read viewer addresses. It binds loopback
+  by default (`DASH_HTTP_HOST=127.0.0.1`); use a host firewall or an
+  authenticating reverse proxy before exposing it. See
+  [25 Web dashboard](docs/20-29-operation/25-web-dashboard.md#security).
 
 ## Documentation
 
@@ -390,6 +405,8 @@ Full documentation lives in [`docs/`](docs/intro.md), organized with the
 | HTTP API | [21](docs/20-29-operation/21-http-api.md) |
 | Clients | [22](docs/20-29-operation/22-clients.md) |
 | Maintenance | [23](docs/20-29-operation/23-maintenance.md) |
+| Advanced configuration | [24](docs/20-29-operation/24-advanced-configuration.md) |
+| Web dashboard | [25](docs/20-29-operation/25-web-dashboard.md) |
 | Architecture | [31](docs/30-39-architecture/31-architecture.md) |
 | P2P port forwarding | [32](docs/30-39-architecture/32-p2p-port-forwarding.md) |
 | Data layout | [33](docs/30-39-architecture/33-data-layout.md) |
@@ -621,6 +638,7 @@ scripts, and the repository documentation — is released under the
 | miniace-Outpace original code | [AGPL-3.0-or-later](LICENSE) |
 | [outpace](https://github.com/outpace-stream/outpace-engine) engine | [AGPL-3.0-or-later](https://github.com/outpace-stream/outpace-engine/blob/v1.8.0/LICENSE); static binary from the official 1.8.0 image, digest-pinned |
 | [Gluetun](https://github.com/passteque/gluetun) | [MIT](https://github.com/passteque/gluetun/blob/master/LICENSE) |
+| [outpace-dash](https://github.com/outpace-stream/outpace-dash) (optional overlay) | [AGPL-3.0-or-later](https://github.com/outpace-stream/outpace-dash/blob/v0.1.0/LICENSE); upstream image, digest-pinned. Bundles DB-IP IP to Country Lite (CC BY 4.0) and flag-icons (MIT) |
 | `debian:bookworm-slim` base image and OS packages | Their respective licences |
 
 miniace-Outpace is an independent project and is not affiliated with,
@@ -636,5 +654,7 @@ property of their respective owners.
   [@jamezrin](https://github.com/jamezrin) — the Rust AceStream-compatible
   engine this stack is built on. All credit for the engine and its protocol
   work belongs to its author.
+- [outpace-dash](https://github.com/outpace-stream/outpace-dash) — the optional
+  web dashboard shipped by the Compose overlay.
 - [AceStream](https://www.acestream.org/) — the protocol and ecosystem this
   stack interoperates with.
